@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import io
+import json
 import os
 import signal
 import sys
 import time
 import unittest
+from contextlib import redirect_stdout
 
 from agent_bridge import config, core, db, tmux
+from agent_bridge.cli import build_parser, main
 from agent_bridge.errors import BridgeError
 from agent_bridge.runners.common import JsonlProcess
 from tests.helpers import IsolatedEnv
@@ -188,16 +192,67 @@ class RunnerTests(IsolatedEnv):
         self.assertIn(task_id, marked)
         self.assertEqual(db.get_task(task_id)["status"], "lost")
 
-    def test_bypass_requires_worktree(self):
-        with self.assertRaises(BridgeError):
+    def test_bypass_allowed_with_worktree_none(self):
+        result = core.dispatch(
+            owner_bot="owner-a",
+            repo=self.repo,
+            prompt="x",
+            cli="codex",
+            worktree="none",
+            permission="bypass",
+            dry_run=True,
+        )
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["dry_run"])
+        self.assertEqual(result["approval_policy"], "never")
+        task = db.get_task(result["task_id"])
+        self.assertEqual(task["permission"], "bypass")
+        self.assertEqual(os.path.realpath(task["worktree_path"]), os.path.realpath(self.repo))
+
+    def test_bypass_allowed_with_worktree_new(self):
+        result = core.dispatch(
+            owner_bot="owner-a",
+            repo=self.repo,
+            prompt="x",
+            cli="codex",
+            worktree="new",
+            permission="bypass",
+            dry_run=True,
+        )
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["dry_run"])
+        self.assertEqual(result["approval_policy"], "never")
+        task = db.get_task(result["task_id"])
+        self.assertEqual(task["permission"], "bypass")
+        self.assertNotEqual(os.path.realpath(task["worktree_path"]), os.path.realpath(self.repo))
+
+    def test_bypass_rejects_invalid_worktree_mode(self):
+        with self.assertRaises(BridgeError) as ctx:
+            core.dispatch(
+                owner_bot="owner-a",
+                repo=self.repo,
+                prompt="x",
+                cli="codex",
+                worktree="reuse",
+                permission="bypass",
+                dry_run=True,
+            )
+        self.assertEqual(ctx.exception.error, "bad_args")
+        self.assertIn("worktree must be new|none", ctx.exception.message)
+
+    def test_invalid_permission_rejected(self):
+        with self.assertRaises(BridgeError) as ctx:
             core.dispatch(
                 owner_bot="owner-a",
                 repo=self.repo,
                 prompt="x",
                 cli="codex",
                 worktree="none",
-                permission="bypass",
+                permission="full",
+                dry_run=True,
             )
+        self.assertEqual(ctx.exception.error, "bad_args")
+        self.assertIn("permission must be default|bypass", ctx.exception.message)
 
     def _codex_rpc_argv(self, turn: int = 1, session_id: str = "") -> tuple:
         prompt = os.path.join(self.home, f"turn{turn}.prompt.txt")
@@ -303,6 +358,90 @@ class RunnerTests(IsolatedEnv):
         task = self.wait_status(task_id, "done")
         self.assertEqual(task["turn_no"], 2)
         self.assertEqual(task["status"], "done")
+
+
+class BypassPermissionCliTests(IsolatedEnv):
+    def test_dispatch_cli_allows_bypass_with_worktree_none(self):
+        args = build_parser().parse_args(
+            [
+                "dispatch",
+                "--owner-bot",
+                "owner-a",
+                "--repo",
+                self.repo,
+                "--prompt",
+                "cli bypass none",
+                "--cli",
+                "codex",
+                "--worktree",
+                "none",
+                "--permission",
+                "bypass",
+                "--dry-run",
+            ]
+        )
+        self.assertEqual(args.worktree, "none")
+        self.assertEqual(args.permission, "bypass")
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = main(
+                [
+                    "dispatch",
+                    "--owner-bot",
+                    "owner-a",
+                    "--repo",
+                    self.repo,
+                    "--prompt",
+                    "cli bypass none",
+                    "--cli",
+                    "codex",
+                    "--worktree",
+                    "none",
+                    "--permission",
+                    "bypass",
+                    "--dry-run",
+                ]
+            )
+        self.assertEqual(code, 0, buf.getvalue())
+        payload = json.loads(buf.getvalue())
+        self.assertTrue(payload["ok"])
+        self.assertTrue(payload["dry_run"])
+        self.assertEqual(payload["approval_policy"], "never")
+        task = db.get_task(payload["task_id"])
+        self.assertEqual(task["permission"], "bypass")
+
+    def test_task_dispatch_cli_allows_bypass_with_worktree_none(self):
+        from agent_bridge import work_tasks
+
+        created = work_tasks.create_work_task({"title": "bypass reuse"})
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = main(
+                [
+                    "task",
+                    "dispatch",
+                    created["task_id"],
+                    "--owner-bot",
+                    "owner-a",
+                    "--repo",
+                    self.repo,
+                    "--prompt",
+                    "task bypass none",
+                    "--cli",
+                    "codex",
+                    "--worktree",
+                    "none",
+                    "--permission",
+                    "bypass",
+                    "--dry-run",
+                ]
+            )
+        self.assertEqual(code, 0, buf.getvalue())
+        payload = json.loads(buf.getvalue())
+        self.assertTrue(payload["ok"])
+        self.assertTrue(payload["dry_run"])
+        self.assertEqual(payload["approval_policy"], "never")
 
 
 class JsonlProcessCloseTests(unittest.TestCase):
