@@ -18,7 +18,13 @@ _lock = threading.RLock()
 _cache: Dict[str, Any] = {
     "path": "",
     "mtime": None,
-    "data": {"version": ROSTER_VERSION, "section_id": "", "next_index": 1, "bots": []},
+    "data": {
+        "version": ROSTER_VERSION,
+        "section_id": "",
+        "next_index": 1,
+        "performance_meta": None,
+        "bots": [],
+    },
     "error": None,
 }
 
@@ -32,7 +38,94 @@ def empty_roster() -> Dict[str, Any]:
         "version": ROSTER_VERSION,
         "section_id": "",
         "next_index": 1,
+        "performance_meta": None,
         "bots": [],
+    }
+
+
+def _normalize_string_list(raw: Any, field: str) -> List[str]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise BridgeError("bad_args", f"{field} must be an array of strings", exit_code=2, http_status=400)
+    out: List[str] = []
+    for i, item in enumerate(raw):
+        if not isinstance(item, str):
+            raise BridgeError(
+                "bad_args",
+                f"{field}[{i}] must be a string",
+                exit_code=2,
+                http_status=400,
+            )
+        text = item.strip()
+        if text:
+            out.append(text)
+    return out
+
+
+def _normalize_performance_meta(raw: Any) -> Optional[Dict[str, Any]]:
+    """Optional top-level growth-cycle metadata. Absent / null → None."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise BridgeError("bad_args", "performance_meta must be an object", exit_code=2, http_status=400)
+    return {
+        "updated_at": str(raw.get("updated_at") or "").strip() or None,
+        "cycle": str(raw.get("cycle") or "").strip() or None,
+        "philosophy": str(raw.get("philosophy") or "").strip() or None,
+    }
+
+
+def _normalize_performance(raw: Any, index: int) -> Optional[Dict[str, Any]]:
+    """Optional per-bot growth scorecard. Absent / null → None."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise BridgeError(
+            "bad_args",
+            f"bots[{index}].performance must be an object",
+            exit_code=2,
+            http_status=400,
+        )
+    score_raw = raw.get("score")
+    rank_raw = raw.get("rank")
+    score: Optional[float] = None
+    rank: Optional[int] = None
+    if score_raw is not None and score_raw != "":
+        try:
+            score = float(score_raw)
+        except (TypeError, ValueError) as exc:
+            raise BridgeError(
+                "bad_args",
+                f"bots[{index}].performance.score must be a number",
+                exit_code=2,
+                http_status=400,
+            ) from exc
+        if score != int(score):
+            pass  # allow fractional scores
+        else:
+            score = int(score)
+    if rank_raw is not None and rank_raw != "":
+        try:
+            rank = int(rank_raw)
+        except (TypeError, ValueError) as exc:
+            raise BridgeError(
+                "bad_args",
+                f"bots[{index}].performance.rank must be an integer",
+                exit_code=2,
+                http_status=400,
+            ) from exc
+    grade = str(raw.get("grade") or "").strip() or None
+    growth_tip = str(raw.get("growth_tip") or "").strip() or None
+    updated_at = str(raw.get("updated_at") or "").strip() or None
+    return {
+        "score": score,
+        "rank": rank,
+        "grade": grade,
+        "strengths": _normalize_string_list(raw.get("strengths"), f"bots[{index}].performance.strengths"),
+        "weaknesses": _normalize_string_list(raw.get("weaknesses"), f"bots[{index}].performance.weaknesses"),
+        "growth_tip": growth_tip,
+        "updated_at": updated_at,
     }
 
 
@@ -56,6 +149,7 @@ def _normalize_bot(raw: Any, index: int) -> Dict[str, Any]:
     agent_id = raw.get("agent_id")
     feishu_url = raw.get("feishu_url")
     archived_at = raw.get("archived_at")
+    performance = _normalize_performance(raw.get("performance"), index)
     return {
         "code": code,
         "agent_id": str(agent_id).strip() if agent_id not in (None, "") else None,
@@ -68,6 +162,7 @@ def _normalize_bot(raw: Any, index: int) -> Dict[str, Any]:
         "feishu_url": str(feishu_url).strip() if feishu_url not in (None, "") else None,
         "created_at": str(raw.get("created_at") or "").strip() or None,
         "archived_at": str(archived_at).strip() if archived_at not in (None, "") else None,
+        "performance": performance,
     }
 
 
@@ -101,10 +196,12 @@ def validate_roster(payload: Any) -> Dict[str, Any]:
     except (TypeError, ValueError) as exc:
         raise BridgeError("bad_args", "next_index must be an integer", exit_code=2, http_status=400) from exc
     section_id = str(payload.get("section_id") or "").strip()
+    performance_meta = _normalize_performance_meta(payload.get("performance_meta"))
     return {
         "version": ROSTER_VERSION,
         "section_id": section_id,
         "next_index": max(1, next_index_i),
+        "performance_meta": performance_meta,
         "bots": bots,
     }
 
@@ -321,12 +418,22 @@ def get_roster(include_archived: bool = False) -> Dict[str, Any]:
     bots = [enrich_bot(b) for b in roster.get("bots") or []]
     if not include_archived:
         bots = [b for b in bots if b.get("effective_state") != "archived" and b.get("status") != "archived"]
+    # Ensure performance is always present (null when unrated) for API consumers.
+    for bot in bots:
+        if "performance" not in bot:
+            bot["performance"] = None
+        elif bot.get("performance") is not None and not isinstance(bot["performance"], dict):
+            bot["performance"] = None
+    performance_meta = roster.get("performance_meta")
+    if performance_meta is not None and not isinstance(performance_meta, dict):
+        performance_meta = None
     payload: Dict[str, Any] = {
         "ok": True,
         "path": loaded["path"],
         "version": roster.get("version", ROSTER_VERSION),
         "section_id": roster.get("section_id") or "",
         "next_index": roster.get("next_index", 1),
+        "performance_meta": performance_meta,
         "bots": bots,
         "counts": {
             "total": len(bots),

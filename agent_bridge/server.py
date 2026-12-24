@@ -230,6 +230,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             enriched = roster.get_roster(include_archived=True)
             result["bots"] = enriched.get("bots")
             result["counts"] = enriched.get("counts")
+            result["performance_meta"] = enriched.get("performance_meta")
             self._send_json(200, result)
             return
 
@@ -327,6 +328,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             enriched = roster.get_roster(include_archived=True)
             result["bots"] = enriched.get("bots")
             result["counts"] = enriched.get("counts")
+            result["performance_meta"] = enriched.get("performance_meta")
             self._send_json(200, result)
             return
         if path == "/bot-webhooks":
