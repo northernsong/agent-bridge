@@ -9,6 +9,8 @@
     :root {
       --bg: #1a2230; --panel: #243044; --line: #3a4a63; --text: #eef3fb;
       --muted: #9aadc4; --accent: #5eb1ff; --warn: #f0b429;
+      --gold: #e8c547; --silver: #c5d0de; --bronze: #d4925a;
+      --grow: #6fd3a3; --coach: #f3c97a;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
@@ -16,14 +18,14 @@
       font-family: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", sans-serif;
       display: flex; flex-direction: column; overflow: hidden;
     }
-    header {
+    header.app-bar {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       padding: 10px 16px; border-bottom: 1px solid var(--line); background: #141925; flex-shrink: 0;
     }
-    header h1 { margin: 0; font-size: 16px; letter-spacing: 0.02em; }
-    header .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
-    header a { color: var(--accent); text-decoration: none; }
-    header a:hover { text-decoration: underline; }
+    header.app-bar h1 { margin: 0; font-size: 16px; letter-spacing: 0.02em; }
+    header.app-bar .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    header.app-bar a { color: var(--accent); text-decoration: none; }
+    header.app-bar a:hover { text-decoration: underline; }
     .pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .pill {
       border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px;
@@ -31,6 +33,14 @@
     }
     .pill.ok { color: #3ecf8e; }
     .pill.warn { color: var(--warn); }
+    .pill.btn {
+      cursor: pointer; color: var(--text); background: linear-gradient(180deg, #2d3c55, #243044);
+      border-color: #4d6488;
+    }
+    .pill.btn[aria-pressed="true"] {
+      color: #1a2418; background: linear-gradient(180deg, #d9f5c8, #b7e4a0);
+      border-color: #7cbc63;
+    }
     .stage-wrap {
       flex: 1; min-height: 0; position: relative; display: flex;
       background:
@@ -58,7 +68,12 @@
       z-index: 6; display: flex; flex-direction: column; box-shadow: -8px 0 24px rgba(0,0,0,0.35);
     }
     .drawer.open { transform: translateX(0); }
-    .drawer header { border-bottom: 1px solid var(--line); background: #0e131c; }
+    .drawer > header {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 16px; border-bottom: 1px solid var(--line); background: #0e131c; flex-shrink: 0;
+    }
+    .drawer > header h1 { margin: 0; font-size: 16px; }
+    .drawer > header .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
     .drawer .body { padding: 14px 16px; overflow: auto; flex: 1; font-size: 13px; }
     .drawer .row { margin-bottom: 10px; }
     .drawer .label { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
@@ -76,19 +91,118 @@
       border: 1px solid var(--line); background: var(--panel); color: var(--text);
       border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit;
     }
+    .growth-section {
+      margin: 0 0 16px; padding: 12px; border-radius: 12px;
+      background: linear-gradient(160deg, rgba(86,140,90,0.16), rgba(40,48,64,0.55));
+      border: 1px solid rgba(126,200,140,0.28);
+    }
+    .growth-section h2 {
+      margin: 0 0 10px; font-size: 13px; letter-spacing: 0.04em; color: #d7f5de;
+    }
+    .growth-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
+    .grade-pill {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 34px; max-width: 100%; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap;
+      border: 1px solid var(--line); background: #1c2433; color: var(--muted);
+    }
+    .grade-pill.S { color: #1d1606; background: linear-gradient(180deg, #ffe39a, #e8c547); border-color: #c9a227; }
+    .grade-pill.A { color: #102018; background: linear-gradient(180deg, #c8f3d8, #7ed9a8); border-color: #4fad7c; }
+    .grade-pill.Bp {
+      color: #1c1608; background: linear-gradient(180deg, #ffe3b5, #f0b429); border-color: #c98a1c;
+    }
+    .grade-pill.unrated { color: var(--muted); background: #1c2433; }
+    .growth-list { margin: 0; padding-left: 16px; }
+    .growth-list.strengths li { color: #b8efc8; }
+    .growth-list.weaknesses li { color: #f3d39a; }
+    .growth-tip {
+      margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+      background: linear-gradient(135deg, rgba(243,201,122,0.18), rgba(90,120,80,0.12));
+      border: 1px solid rgba(243,201,122,0.35); color: #ffe9b8; line-height: 1.45;
+    }
+    .growth-tip .tip-label { display: block; font-size: 11px; color: #f3c97a; margin-bottom: 4px; }
+    .growth-empty { color: var(--muted); font-size: 12px; padding: 6px 0; }
     .empty-hint {
       position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
       color: var(--muted); font-size: 14px; pointer-events: none; z-index: 2;
     }
+    .board {
+      flex-shrink: 0; border-top: 1px solid var(--line);
+      background: linear-gradient(180deg, #171e2b 0%, #121826 100%);
+      max-height: 0; overflow: hidden; transition: max-height 0.28s ease;
+    }
+    .board.open { max-height: 300px; }
+    .board-inner { padding: 10px 14px 12px; }
+    .board-head {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      margin-bottom: 8px;
+    }
+    .board-head h2 {
+      margin: 0; font-size: 14px; color: #f2e6b8; letter-spacing: 0.03em;
+    }
+    .board-head .cycle { color: #d7c48a; font-size: 12px; margin-top: 2px; }
+    .board-head .philo { color: var(--muted); font-size: 11px; margin-top: 3px; max-width: 64ch; }
+    .board-rows {
+      display: flex; flex-direction: column; gap: 4px;
+      max-height: 220px; overflow: auto; padding-right: 2px;
+    }
+    .board-row {
+      display: grid;
+      grid-template-columns: 42px minmax(120px, 1.35fr) 64px minmax(80px, 1fr) 78px;
+      gap: 8px; align-items: center;
+      padding: 6px 8px; border-radius: 10px; cursor: pointer;
+      border: 1px solid transparent; background: rgba(36,48,68,0.55);
+    }
+    .board-row:hover { border-color: #4a6080; background: rgba(50,68,96,0.55); }
+    .board-row.selected {
+      border-color: rgba(126,200,140,0.55);
+      background: linear-gradient(90deg, rgba(86,140,90,0.22), rgba(40,48,64,0.55));
+    }
+    .rank-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 34px; height: 22px; border-radius: 8px; font-size: 12px; font-weight: 700;
+      background: #1c2433; color: var(--muted); border: 1px solid var(--line);
+    }
+    .rank-badge.r1 { color: #2a1d05; background: linear-gradient(180deg, #ffe9a8, #e8c547); border-color: #c9a227; }
+    .rank-badge.r2 { color: #1a2230; background: linear-gradient(180deg, #eef3fb, #c5d0de); border-color: #9aadc4; }
+    .rank-badge.r3 { color: #2a180c; background: linear-gradient(180deg, #f0c49a, #d4925a); border-color: #a86c3a; }
+    .bot-id { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bot-id .code { color: #9fd0ff; font-weight: 600; margin-right: 4px; }
+    .score-bar {
+      height: 8px; border-radius: 999px; background: #1a2230; border: 1px solid #2f3d55;
+      overflow: hidden; position: relative;
+    }
+    .score-bar > span {
+      display: block; height: 100%; border-radius: inherit;
+      background: linear-gradient(90deg, #5eb1ff, #6fd3a3 55%, #e8c547);
+      width: 0%;
+    }
+    .score-bar.empty > span { width: 0 !important; background: #3a4a63; }
+    .state-pill {
+      justify-self: end; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+      border: 1px solid var(--line); color: var(--muted); background: #1c2433;
+      white-space: nowrap;
+    }
+    .state-pill.active { color: #7dffc0; background: rgba(61,139,110,0.22); }
+    .state-pill.waiting_input { color: #ffd56a; background: rgba(240,180,41,0.18); }
+    .state-pill.idle { color: #c5d4e6; background: rgba(122,143,168,0.18); }
+    @media (max-width: 820px) {
+      .board-row {
+        grid-template-columns: 36px minmax(90px, 1fr) 58px minmax(60px, 0.9fr) 70px;
+        gap: 6px; padding: 6px;
+      }
+      .board.open { max-height: 320px; }
+    }
   </style>
 </head>
 <body>
-  <header>
+  <header class="app-bar">
     <div>
       <h1>像素办公室</h1>
-      <div class="sub"><a href="/">← 返回看板</a> · 工位办公区 / 休息区实时可视化</div>
+      <div class="sub"><a href="/">← 返回看板</a> · 工位办公区 / 休息区 · 成长荣誉榜</div>
     </div>
     <div class="pills">
+      <button type="button" class="pill btn" id="boardToggle" aria-pressed="true" title="展开 / 收起成长荣誉榜">成长荣誉榜</button>
       <span class="pill" id="healthPill">连接中…</span>
       <span class="pill" id="workPill">工位 0</span>
       <span class="pill" id="restPill">休息 0</span>
@@ -110,6 +224,18 @@
       <div class="body" id="dBody"></div>
     </aside>
   </div>
+  <section class="board open" id="board" aria-label="成长荣誉榜">
+    <div class="board-inner">
+      <div class="board-head">
+        <div>
+          <h2>成长荣誉榜</h2>
+          <div class="cycle" id="boardCycle">本周期成长看板</div>
+          <div class="philo" id="boardPhilo">以提升能力、沉淀最佳实践为目的，而非惩罚</div>
+        </div>
+      </div>
+      <div class="board-rows" id="boardRows"></div>
+    </div>
+  </section>
   <script>
 (function () {
   "use strict";
@@ -140,8 +266,21 @@
   const SHOES = ["#2d2a26", "#3b2f2f", "#1f2933"];
 
   let bots = [];
+  let performanceMeta = null;
   let actors = new Map();
   let selected = null;
+
+  const boardEl = document.getElementById("board");
+  const boardRows = document.getElementById("boardRows");
+  const boardToggle = document.getElementById("boardToggle");
+  const boardCycle = document.getElementById("boardCycle");
+  const boardPhilo = document.getElementById("boardPhilo");
+
+  boardToggle.addEventListener("click", () => {
+    const open = !boardEl.classList.contains("open");
+    boardEl.classList.toggle("open", open);
+    boardToggle.setAttribute("aria-pressed", open ? "true" : "false");
+  });
 
   function hashStr(s) {
     let h = 2166136261;
@@ -534,7 +673,7 @@
   }
 
   function drawLabel(x, y, bot) {
-    const line1 = (bot.code || "") + " " + shortName(bot.name || "");
+    const line1 = shortName(displayName(bot, true));
     const proj = truncate(bot.project || "", 11);
     ctx.font = "6px sans-serif";
     const w1 = Math.min(58, ctx.measureText(line1).width + 4);
@@ -555,6 +694,17 @@
   function truncate(s, n) {
     s = String(s || "");
     return s.length <= n ? s : s.slice(0, n - 1) + "…";
+  }
+  /** Prefer roster name; strip leading "01 · " when code is shown separately. */
+  function displayName(bot, withCode) {
+    const code = String(bot.code || "").trim();
+    let name = String(bot.name || "").trim();
+    if (code && name) {
+      const re = new RegExp("^" + code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*[·•.\\-]?\\s*", "i");
+      name = name.replace(re, "").trim() || name;
+    }
+    if (withCode && code) return code + (name ? " · " + name : "");
+    return name || code || "—";
   }
 
   // ---- Layout ----
@@ -659,6 +809,14 @@
     const look = lookFor(bot);
     const st = bot.effective_state || "idle";
     const x = Math.round(a.x), y = Math.round(a.y);
+    const isSelected = selected && selected.code === bot.code;
+
+    if (isSelected) {
+      rect(x - 10, y - 20, 21, 38, "rgba(126,200,140,0.14)");
+      ctx.strokeStyle = "rgba(126,200,140,0.75)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x - 10, y - 20, 21, 38);
+    }
 
     if (!(st === "idle" && a.kind === "bed" && !a.walking)) {
       rect(x - 6, y + 15, 13, 3, "rgba(0,0,0,0.22)");
@@ -734,32 +892,158 @@
     emptyHint.style.display = bots.length ? "none" : "flex";
   }
 
+  function stateLabel(st) {
+    if (st === "active") return "办公中";
+    if (st === "waiting_input") return "等待审批";
+    if (st === "idle") return "休息中";
+    if (st === "archived") return "已归档";
+    return st || "—";
+  }
+
+  function gradeClass(grade) {
+    const g = String(grade || "").trim();
+    if (!g) return "unrated";
+    if (g === "B+") return "Bp";
+    return g.replace(/[^A-Za-z0-9_-]/g, "");
+  }
+
+  function sortLeaderboard(list) {
+    return list.slice().sort((a, b) => {
+      const pa = a.performance || null, pb = b.performance || null;
+      const ra = pa && pa.rank != null ? Number(pa.rank) : null;
+      const rb = pb && pb.rank != null ? Number(pb.rank) : null;
+      const sa = pa && pa.score != null ? Number(pa.score) : null;
+      const sb = pb && pb.score != null ? Number(pb.score) : null;
+      const aRated = ra != null || sa != null;
+      const bRated = rb != null || sb != null;
+      if (aRated !== bRated) return aRated ? -1 : 1;
+      if (ra != null && rb != null && ra !== rb) return ra - rb;
+      if (ra != null && rb == null) return -1;
+      if (rb != null && ra == null) return 1;
+      if (sa != null && sb != null && sa !== sb) return sb - sa;
+      if (sa != null && sb == null) return -1;
+      if (sb != null && sa == null) return 1;
+      return String(a.code || "").localeCompare(String(b.code || ""));
+    });
+  }
+
+  function renderLeaderboard() {
+    const cycle = performanceMeta && performanceMeta.cycle;
+    const philo = performanceMeta && performanceMeta.philosophy;
+    boardCycle.textContent = cycle || "本周期成长看板";
+    boardPhilo.textContent = philo || "以提升能力、沉淀最佳实践为目的，而非惩罚";
+
+    const ordered = sortLeaderboard(bots);
+    if (!ordered.length) {
+      boardRows.innerHTML = '<div class="growth-empty">暂无 bot 可展示</div>';
+      return;
+    }
+    boardRows.innerHTML = ordered.map((bot) => {
+      const perf = bot.performance || null;
+      const ranked = !!(perf && (perf.rank != null || perf.score != null || perf.grade));
+      const rankNum = ranked && perf.rank != null ? Number(perf.rank) : null;
+      const score = ranked && perf.score != null ? Number(perf.score) : null;
+      const grade = ranked && perf.grade ? String(perf.grade) : "未评分";
+      const rankCls = rankNum === 1 ? "r1" : rankNum === 2 ? "r2" : rankNum === 3 ? "r3" : "";
+      const rankText = rankNum != null ? "#" + rankNum : "—";
+      const scorePct = score == null ? 0 : Math.max(0, Math.min(100, score));
+      const st = bot.effective_state || bot.status || "idle";
+      const selectedCls = selected && selected.code === bot.code ? " selected" : "";
+      return (
+        '<div class="board-row' + selectedCls + '" data-code="' + escAttr(bot.code) + '" role="button" tabindex="0">' +
+          '<span class="rank-badge ' + rankCls + '">' + esc(rankText) + "</span>" +
+          '<div class="bot-id"><span class="code">' + esc(bot.code || "") + "</span>" + esc(displayName(bot, false)) + "</div>" +
+          '<span class="grade-pill ' + escAttr(gradeClass(ranked ? grade : "")) + '">' + esc(grade) + "</span>" +
+          '<div class="score-bar' + (ranked && score != null ? "" : " empty") + '" title="' +
+            (score == null ? "未评分" : score + " / 100") + '"><span style="width:' + scorePct + '%"></span></div>' +
+          '<span class="state-pill ' + escAttr(st) + '">' + esc(stateLabel(st)) + "</span>" +
+        "</div>"
+      );
+    }).join("");
+  }
+
+  function growthSectionHtml(bot) {
+    const perf = bot.performance || null;
+    if (!perf || (perf.score == null && perf.rank == null && !perf.grade)) {
+      return (
+        '<div class="growth-section">' +
+          "<h2>成长档案</h2>" +
+          '<div class="growth-empty">暂无绩效评分</div>' +
+        "</div>"
+      );
+    }
+    const scoreText = perf.score != null ? (perf.score + " / 100") : "—";
+    const rankText = perf.rank != null ? ("#" + perf.rank) : "—";
+    const grade = perf.grade || "未评分";
+    const strengths = (perf.strengths || []).map((s) => "<li>" + esc(s) + "</li>").join("");
+    const weaknesses = (perf.weaknesses || []).map((s) => "<li>" + esc(s) + "</li>").join("");
+    const rankCls = perf.rank === 1 ? "r1" : perf.rank === 2 ? "r2" : perf.rank === 3 ? "r3" : "";
+    return (
+      '<div class="growth-section">' +
+        "<h2>成长档案</h2>" +
+        '<div class="growth-meta">' +
+          '<span class="rank-badge ' + rankCls + '">' + esc(rankText) + "</span>" +
+          '<span class="grade-pill ' + escAttr(gradeClass(grade)) + '">' + esc(grade) + "</span>" +
+          "<span>得分 <strong>" + esc(String(scoreText)) + "</strong></span>" +
+          (perf.updated_at ? '<span style="color:var(--muted);font-size:11px">更新 ' + esc(perf.updated_at) + "</span>" : "") +
+        "</div>" +
+        row("亮点与优势", strengths ? '<ul class="growth-list strengths">' + strengths + "</ul>" : "—") +
+        row("待提升点", weaknesses ? '<ul class="growth-list weaknesses">' + weaknesses + "</ul>" : "—") +
+        (perf.growth_tip
+          ? '<div class="growth-tip"><span class="tip-label">下一步成长建议</span>' + esc(perf.growth_tip) + "</div>"
+          : "") +
+      "</div>"
+    );
+  }
+
   function openDrawer(bot) {
     selected = bot;
     drawer.classList.add("open");
     drawer.setAttribute("aria-hidden", "false");
-    dTitle.textContent = (bot.code || "") + " · " + (bot.name || "");
-    dSub.textContent = bot.effective_state || bot.status || "";
+    dTitle.textContent = displayName(bot, true);
+    dSub.textContent = stateLabel(bot.effective_state || bot.status || "");
     const bp = bot.bridge_project_ref, bt = bot.bridge_task_ref;
     const tasks = bot.active_tasks || [], latest = bot.latest_task, counts = bot.task_counts || {};
     dBody.innerHTML =
-      row("状态", badge(bot.status) + " → " + badge(bot.effective_state)) +
+      growthSectionHtml(bot) +
+      row("状态", badge(bot.status) + " → " + badge(bot.effective_state) + " · " + esc(stateLabel(bot.effective_state))) +
       row("项目", esc(bot.project || "—")) +
       row("仓库", esc(bot.repo || "—")) +
       row("Bridge 项目", bp ? esc(bp.project_id + " · " + bp.title + " (" + bp.status + ")") : esc(bot.bridge_project || "—")) +
       row("Bridge 任务", bt ? esc(bt.task_id + " · " + bt.title + " (" + bt.status + ")") : esc(bot.bridge_task || "—")) +
-      row("飞书", bot.feishu_url ? '<a href="' + escAttr(bot.feishu_url) + '" target="_blank" rel="noopener">' + esc(bot.feishu_url) + "</a>" : "—") +
+      row("回调 URL", bot.feishu_url ? '<a href="' + escAttr(bot.feishu_url) + '" target="_blank" rel="noopener">' + esc(bot.feishu_url) + "</a>" : "—") +
       row("Agent ID", esc(bot.agent_id || "—")) +
       row("任务计数", esc(Object.keys(counts).map(k => k + "=" + counts[k]).join(", ") || "无")) +
       row("进行中", tasks.length ? "<ul>" + tasks.map(t => "<li>" + esc(t.task_id) + " · " + esc(t.status) + (t.purpose ? " · " + esc(t.purpose) : "") + "</li>").join("") + "</ul>" : "无") +
       row("最近任务", latest ? esc(latest.task_id + " · " + latest.status) : "—");
+    renderLeaderboard();
   }
   function row(label, html) { return '<div class="row"><div class="label">' + esc(label) + '</div><div class="value">' + html + "</div></div>"; }
   function badge(st) { return '<span class="badge ' + escAttr(st || "") + '">' + esc(st || "—") + "</span>"; }
   function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
   function escAttr(s) { return esc(s).replace(/"/g, "&quot;"); }
-  function closeDrawer() { selected = null; drawer.classList.remove("open"); drawer.setAttribute("aria-hidden", "true"); }
+  function closeDrawer() {
+    selected = null;
+    drawer.classList.remove("open");
+    drawer.setAttribute("aria-hidden", "true");
+    renderLeaderboard();
+  }
   document.getElementById("dClose").addEventListener("click", closeDrawer);
+
+  boardRows.addEventListener("click", (ev) => {
+    const rowEl = ev.target.closest(".board-row");
+    if (!rowEl) return;
+    const bot = bots.find((b) => b.code === rowEl.getAttribute("data-code"));
+    if (bot) openDrawer(bot);
+  });
+  boardRows.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    const rowEl = ev.target.closest(".board-row");
+    if (!rowEl) return;
+    ev.preventDefault();
+    const bot = bots.find((b) => b.code === rowEl.getAttribute("data-code"));
+    if (bot) openDrawer(bot);
+  });
 
   function canvasToWorld(ev) {
     const r = canvas.getBoundingClientRect();
@@ -772,7 +1056,9 @@
       tooltip.style.display = "block";
       tooltip.style.left = (ev.clientX - canvas.getBoundingClientRect().left + 14) + "px";
       tooltip.style.top = (ev.clientY - canvas.getBoundingClientRect().top + 14) + "px";
-      tooltip.textContent = (bot.code || "") + " " + (bot.name || "") + "\n" + (bot.project || "") + "\n" + (bot.effective_state || "");
+      const perf = bot.performance;
+      const grade = perf && perf.grade ? (" · " + perf.grade) : "";
+      tooltip.textContent = displayName(bot, true) + "\n" + (bot.project || "") + "\n" + stateLabel(bot.effective_state) + grade;
     } else tooltip.style.display = "none";
   });
   canvas.addEventListener("mouseleave", () => { tooltip.style.display = "none"; });
@@ -782,8 +1068,14 @@
     try {
       const data = await (await fetch("/roster", { cache: "no-store" })).json();
       bots = (data.bots || []).filter(b => b.effective_state !== "archived");
+      performanceMeta = data.performance_meta || null;
       layoutActors();
-      if (selected) { const fresh = bots.find(b => b.code === selected.code); if (fresh) openDrawer(fresh); }
+      renderLeaderboard();
+      if (selected) {
+        const fresh = bots.find(b => b.code === selected.code);
+        if (fresh) openDrawer(fresh);
+        else closeDrawer();
+      }
       const pill = document.getElementById("healthPill");
       pill.textContent = "在线 · " + bots.length + " bots"; pill.className = "pill ok";
       const warn = document.getElementById("warnPill");
