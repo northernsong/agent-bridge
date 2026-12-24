@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import urllib.error
 import urllib.request
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
-from agent_bridge import config, core
+from agent_bridge import config, core, db
 from agent_bridge.server import serve_in_thread
 from tests.helpers import IsolatedEnv, free_port
 
@@ -21,6 +22,28 @@ def http_json(method: str, url: str, body: Dict[str, Any] | None = None) -> Dict
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     with urllib.request.urlopen(req, timeout=20) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def http_json_status(
+    method: str, url: str, body: Dict[str, Any] | None = None
+) -> Tuple[int, Dict[str, Any]]:
+    data = None
+    headers = {"Accept": "application/json"}
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            raw = resp.read().decode("utf-8")
+            return resp.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8")
+        try:
+            payload = json.loads(raw) if raw else {}
+        except json.JSONDecodeError:
+            payload = {"raw": raw}
+        return exc.code, payload
 
 
 class ServerTests(IsolatedEnv):
@@ -119,6 +142,46 @@ class ServerTests(IsolatedEnv):
         names = [e["event"] for e in events["events"]]
         self.assertIn("waiting_input", names)
         self.assertIn("reply", names)
+
+    def test_post_tasks_allows_bypass_with_worktree_none(self):
+        status, created = http_json_status(
+            "POST",
+            self.base + "/tasks",
+            {
+                "owner_bot": "owner-a",
+                "repo": self.repo,
+                "prompt": "bypass reuse",
+                "cli": "codex",
+                "worktree": "none",
+                "permission": "bypass",
+                "dry_run": True,
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(created["ok"])
+        self.assertTrue(created["dry_run"])
+        self.assertEqual(created["approval_policy"], "never")
+        task = db.get_task(created["task_id"])
+        self.assertEqual(task["permission"], "bypass")
+        self.assertEqual(os.path.realpath(task["worktree_path"]), os.path.realpath(self.repo))
+
+    def test_post_tasks_rejects_invalid_permission(self):
+        status, payload = http_json_status(
+            "POST",
+            self.base + "/tasks",
+            {
+                "owner_bot": "owner-a",
+                "repo": self.repo,
+                "prompt": "bad permission",
+                "cli": "codex",
+                "worktree": "none",
+                "permission": "full",
+                "dry_run": True,
+            },
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(payload["error"], "bad_args")
+        self.assertIn("permission must be default|bypass", payload["message"])
 
 
 class InitSmokeTests(IsolatedEnv):

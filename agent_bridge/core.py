@@ -248,8 +248,6 @@ def dispatch(
         raise BridgeError("bad_args", "worktree must be new|none", exit_code=2)
     if permission not in ("default", "bypass"):
         raise BridgeError("bad_args", "permission must be default|bypass", exit_code=2)
-    if permission == "bypass" and worktree != "new":
-        raise BridgeError("bad_args", "permission bypass is only allowed with worktree new", exit_code=2)
     if scenario and scenario not in SCENARIOS:
         raise BridgeError("bad_args", f"unsupported scenario: {scenario}", exit_code=2)
     if not approval_policy:
