@@ -1,0 +1,46 @@
+{
+  "items": [
+    {
+      "record_id": "recWork001",
+      "fields": {
+        "任务名称": "实现登录页",
+        "状态": ["待办"],
+        "优先级": ["普通"],
+        "负责人": [{"id": "ou_1", "name": "Ada"}],
+        "描述": "完成登录页改版",
+        "目标关联项目": [{"text": "Agent Bridge", "link": "https://example.feishu.cn/wiki/proj-alpha"}],
+        "关联任务": [{"id": "recWork002"}],
+        "标签": ["前端", "登录"],
+        "截止日期": "2026-12-30 18:00:00"
+      }
+    },
+    {
+      "record_id": "recWork002",
+      "fields": {
+        "任务名称": "接入回调",
+        "状态": ["执行中"],
+        "优先级": ["高"],
+        "目标关联项目": [{"text": "Agent Bridge", "link": "https://example.feishu.cn/wiki/proj-alpha"}],
+        "关联项目": [{"text": "Notify Hub", "link": "https://example.feishu.cn/wiki/proj-beta"}],
+        "标签": ["后端"]
+      }
+    },
+    {
+      "record_id": "recWork003",
+      "fields": {
+        "任务名称": "已完成事项",
+        "状态": ["已完成"],
+        "优先级": ["低"]
+      }
+    },
+    {
+      "record_id": "recWork004",
+      "fields": {
+        "任务名称": "阻塞事项",
+        "状态": ["阻塞"],
+        "优先级": ["紧急"],
+        "目标关联项目": "[Agent Bridge](https://example.feishu.cn/wiki/proj-alpha)"
+      }
+    }
+  ]
+}

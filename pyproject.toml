@@ -1,0 +1,20 @@
+[project]
+name = "agent-bridge"
+version = "0.1.0"
+description = "Local multi-agent bridge service with embedded runner dashboard"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+agent-bridge = "agent_bridge.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["agent_bridge*"]
+
+[tool.setuptools.package-data]
+agent_bridge = ["web/*"]

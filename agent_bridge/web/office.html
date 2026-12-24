@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>像素办公室 · agent-bridge</title>
+  <style>
+    :root {
+      --bg: #1a2230; --panel: #243044; --line: #3a4a63; --text: #eef3fb;
+      --muted: #9aadc4; --accent: #5eb1ff; --warn: #f0b429;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+    body {
+      font-family: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", sans-serif;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 16px; border-bottom: 1px solid var(--line); background: #141925; flex-shrink: 0;
+    }
+    header h1 { margin: 0; font-size: 16px; letter-spacing: 0.02em; }
+    header .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    header a { color: var(--accent); text-decoration: none; }
+    header a:hover { text-decoration: underline; }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .pill {
+      border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px;
+      font-size: 12px; background: var(--panel); color: var(--muted);
+    }
+    .pill.ok { color: #3ecf8e; }
+    .pill.warn { color: var(--warn); }
+    .stage-wrap {
+      flex: 1; min-height: 0; position: relative; display: flex;
+      background:
+        radial-gradient(ellipse at 28% 18%, rgba(90,160,120,0.14), transparent 52%),
+        radial-gradient(ellipse at 78% 72%, rgba(160,120,80,0.16), transparent 55%),
+        var(--bg);
+    }
+    canvas#office {
+      image-rendering: pixelated; image-rendering: crisp-edges;
+      display: block; margin: auto; max-width: 100%; max-height: 100%;
+      cursor: crosshair; background: #2a3348; border: 2px solid #111722;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.35);
+    }
+    .tooltip {
+      position: absolute; pointer-events: none; z-index: 4;
+      background: rgba(10,14,22,0.94); color: var(--text);
+      border: 1px solid var(--line); border-radius: 8px;
+      padding: 6px 10px; font-size: 12px; max-width: 300px;
+      display: none; white-space: pre-wrap;
+    }
+    .drawer {
+      position: absolute; top: 0; right: 0; width: min(360px, 92vw); height: 100%;
+      background: #121826; border-left: 1px solid var(--line);
+      transform: translateX(105%); transition: transform 0.22s ease;
+      z-index: 6; display: flex; flex-direction: column; box-shadow: -8px 0 24px rgba(0,0,0,0.35);
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer header { border-bottom: 1px solid var(--line); background: #0e131c; }
+    .drawer .body { padding: 14px 16px; overflow: auto; flex: 1; font-size: 13px; }
+    .drawer .row { margin-bottom: 10px; }
+    .drawer .label { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+    .drawer .value { word-break: break-word; }
+    .drawer .badge {
+      display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: 12px; border: 1px solid var(--line);
+    }
+    .drawer .badge.active { background: rgba(61,139,110,0.25); color: #7dffc0; }
+    .drawer .badge.waiting_input { background: rgba(240,180,41,0.2); color: #ffd56a; }
+    .drawer .badge.idle { background: rgba(122,143,168,0.2); color: #c5d4e6; }
+    .drawer .badge.archived { background: rgba(120,120,120,0.25); color: #b0b0b0; }
+    .drawer ul { margin: 6px 0 0; padding-left: 18px; }
+    .drawer li { margin: 4px 0; color: var(--muted); }
+    .drawer .close {
+      border: 1px solid var(--line); background: var(--panel); color: var(--text);
+      border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit;
+    }
+    .empty-hint {
+      position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+      color: var(--muted); font-size: 14px; pointer-events: none; z-index: 2;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>像素办公室</h1>
+      <div class="sub"><a href="/">← 返回看板</a> · 工位办公区 / 休息区实时可视化</div>
+    </div>
+    <div class="pills">
+      <span class="pill" id="healthPill">连接中…</span>
+      <span class="pill" id="workPill">工位 0</span>
+      <span class="pill" id="restPill">休息 0</span>
+      <span class="pill" id="warnPill" style="display:none"></span>
+    </div>
+  </header>
+  <div class="stage-wrap">
+    <canvas id="office" width="1200" height="690"></canvas>
+    <div class="tooltip" id="tooltip"></div>
+    <div class="empty-hint" id="emptyHint">暂无 bot — 请写入 ~/.agent-dispatch/roster.json</div>
+    <aside class="drawer" id="drawer" aria-hidden="true">
+      <header>
+        <div>
+          <h1 id="dTitle">Bot</h1>
+          <div class="sub" id="dSub"></div>
+        </div>
+        <button class="close" id="dClose" type="button">关闭</button>
+      </header>
+      <div class="body" id="dBody"></div>
+    </aside>
+  </div>
+  <script>
+(function () {
+  "use strict";
+
+  const SCALE = 3;
+  const W = 400, H = 230;
+  const canvas = document.getElementById("office");
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+
+  const tooltip = document.getElementById("tooltip");
+  const drawer = document.getElementById("drawer");
+  const dBody = document.getElementById("dBody");
+  const dTitle = document.getElementById("dTitle");
+  const dSub = document.getElementById("dSub");
+  const emptyHint = document.getElementById("emptyHint");
+
+  // Generous zones below window band
+  const WORK = { x: 8, y: 42, w: 188, h: 176, label: "工位办公区" };
+  const REST = { x: 208, y: 42, w: 184, h: 176, label: "休息区" };
+  const DOOR = { x: 194, y: 130, w: 16, h: 32 };
+
+  const SKINS = ["#ffdbac", "#f1c27d", "#e0ac69", "#c68642", "#f6d5b8", "#ffe0bd"];
+  const HAIRS = ["#2b1d14", "#4a3728", "#6b4423", "#1a1a2e", "#5e3a8c", "#a0522d", "#0f0f0f", "#3d5c3a"];
+  const TOPS = ["#89cff0", "#ffb7c5", "#98d8c8", "#ffd89b", "#c3b1e1", "#ffadad", "#a2d2ff", "#b5ead7"];
+  const BOTTOMS = ["#4a5568", "#5c5470", "#3d5a5b", "#4c566a", "#5a4e57"];
+  const QUILTS = ["#ffb7c5", "#89cff0", "#b5ead7", "#ffd89b", "#c3b1e1", "#ffadad"];
+  const SHOES = ["#2d2a26", "#3b2f2f", "#1f2933"];
+
+  let bots = [];
+  let actors = new Map();
+  let selected = null;
+
+  function hashStr(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return Math.abs(h >>> 0);
+  }
+
+  function lookFor(bot) {
+    const h = hashStr(String(bot.code || "") + "|" + String(bot.name || ""));
+    return {
+      skin: SKINS[h % SKINS.length],
+      hair: HAIRS[(h >>> 3) % HAIRS.length],
+      top: TOPS[(h >>> 6) % TOPS.length],
+      bottom: BOTTOMS[(h >>> 9) % BOTTOMS.length],
+      shoes: SHOES[(h >>> 11) % SHOES.length],
+      style: (h >>> 12) % 5,
+      accessory: (h >>> 15) % 4,
+      quilt: QUILTS[(h >>> 18) % QUILTS.length],
+      preferSleep: ((h >>> 2) & 1) === 0,
+    };
+  }
+
+  function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, w | 0, h | 0); }
+  function px(x, y, c) { rect(x, y, 1, 1, c); }
+  function hline(x, y, w, c) { rect(x, y, w, 1, c); }
+  function vline(x, y, h, c) { rect(x, y, 1, h, c); }
+
+  function drawRoomShell(now) {
+    rect(0, 0, W, 18, "#252e40");
+    rect(0, 18, W, 24, "#3d4a5f");
+    ctx.fillStyle = "#eef3fb";
+    ctx.font = "bold 8px sans-serif";
+    ctx.fillText("Agent Bridge · Pixel Office", 8, 12);
+
+    function windowAt(wx) {
+      rect(wx, 20, 38, 20, "#1a2433");
+      rect(wx + 2, 22, 34, 16, "#9fd6f0");
+      rect(wx + 2, 22, 34, 5, "#bfe6f7");
+      rect(wx + 2, 33, 34, 5, "#e7f6fc");
+      const sun = 0.85 + 0.15 * Math.sin(now / 1600);
+      rect(wx + 26, 24, 6, 6, "rgba(255,236,150," + sun + ")");
+      vline(wx + 19, 22, 16, "#6a7a90");
+      hline(wx + 2, 30, 34, "#6a7a90");
+      rect(wx, 40, 38, 3, "#d2b48c");
+      // sill plant
+      rect(wx + 4, 38, 4, 2, "#7a4e2d");
+      px(wx + 5, 36, "#3ecf8e"); px(wx + 4, 35, "#2ea86a"); px(wx + 6, 35, "#52b788");
+    }
+    windowAt(24); windowAt(90); windowAt(230); windowAt(300);
+  }
+
+  function drawFloors() {
+    for (let y = WORK.y; y < WORK.y + WORK.h; y++) {
+      const row = ((y - WORK.y) / 5) | 0;
+      for (let x = WORK.x; x < WORK.x + WORK.w; x++) {
+        const g = ((x >> 2) + row) & 1;
+        px(x, y, g ? "#dfc39a" : "#d1b286");
+      }
+      if (((y - WORK.y) % 5) === 4) hline(WORK.x, y, WORK.w, "#b89562");
+    }
+    for (let y = REST.y; y < REST.y + REST.h; y++) {
+      for (let x = REST.x; x < REST.x + REST.w; x++) {
+        const t = ((x >> 3) + (y >> 3)) & 1;
+        px(x, y, t ? "#8e6d52" : "#7d5c43");
+      }
+    }
+    // Lounge rug
+    rect(REST.x + 40, REST.y + 96, 78, 40, "#a14a3a");
+    rect(REST.x + 44, REST.y + 100, 70, 32, "#c45c48");
+    rect(REST.x + 48, REST.y + 104, 62, 24, "#d97868");
+
+    ctx.strokeStyle = "#3d8b6e"; ctx.lineWidth = 1;
+    ctx.strokeRect(WORK.x - 1, WORK.y - 1, WORK.w + 2, WORK.h + 2);
+    ctx.strokeStyle = "#a67c52";
+    ctx.strokeRect(REST.x - 1, REST.y - 1, REST.w + 2, REST.h + 2);
+
+    // Divider + doorway
+    rect(DOOR.x - 1, WORK.y, 4, DOOR.y - WORK.y, "#5a4a3a");
+    rect(DOOR.x - 1, DOOR.y + DOOR.h, 4, WORK.y + WORK.h - (DOOR.y + DOOR.h), "#5a4a3a");
+    rect(DOOR.x - 2, DOOR.y - 2, DOOR.w + 2, 2, "#c4a882");
+    rect(DOOR.x - 2, DOOR.y, 2, DOOR.h, "#c4a882");
+    rect(DOOR.x + DOOR.w - 2, DOOR.y, 2, DOOR.h, "#c4a882");
+    for (let y = DOOR.y; y < DOOR.y + DOOR.h; y++) {
+      for (let x = DOOR.x; x < DOOR.x + DOOR.w - 2; x++) px(x, y, "#cbb892");
+    }
+    hline(WORK.x, WORK.y + WORK.h - 1, WORK.w, "#8b6914");
+    hline(REST.x, REST.y + REST.h - 1, REST.w, "#5c4033");
+  }
+
+  function drawZoneLabels(workCount, restCount) {
+    // Labels inside the zone top strip (below windows) — never overlaps banner
+    rect(WORK.x + 4, WORK.y + 4, 92, 11, "rgba(20,40,32,0.72)");
+    rect(REST.x + 4, REST.y + 4, 78, 11, "rgba(50,32,20,0.72)");
+    ctx.font = "bold 7px sans-serif";
+    ctx.fillStyle = "#d9ffe9";
+    ctx.fillText(WORK.label + " (" + workCount + ")", WORK.x + 7, WORK.y + 12);
+    ctx.fillStyle = "#ffe2c2";
+    ctx.fillText(REST.label + " (" + restCount + ")", REST.x + 7, REST.y + 12);
+  }
+
+  function drawDesk(x, y, glow, now) {
+    // wood desk top + legs
+    rect(x - 16, y + 12, 34, 6, "#8b5a2b");
+    rect(x - 15, y + 11, 32, 2, "#c4a06a");
+    rect(x - 14, y + 18, 3, 6, "#6b4226");
+    rect(x + 12, y + 18, 3, 6, "#6b4226");
+    // monitor with animated code
+    rect(x - 8, y - 2, 18, 13, "#1a1f2a");
+    rect(x - 7, y - 1, 16, 11, "#0b1220");
+    const scroll = Math.floor(now / 160) % 5;
+    const cols = ["#5ef2a0", "#6ecbff", "#ffd166", "#c792ea", "#ff8fab"];
+    for (let r = 0; r < 4; r++) {
+      const len = 2 + ((r + scroll) % 5);
+      for (let c = 0; c < len; c++) px(x - 5 + c * 2, y + 1 + r * 2, cols[(r + c + scroll) % cols.length]);
+    }
+    if (glow) {
+      const p = 0.35 + 0.45 * Math.sin(now / 210);
+      rect(x - 7, y - 1, 16, 2, "rgba(126,255,192," + p + ")");
+    }
+    rect(x - 1, y + 9, 3, 2, "#555");
+    rect(x - 4, y + 10, 9, 1, "#666");
+    // keyboard / mouse
+    rect(x - 10, y + 14, 14, 3, "#222");
+    for (let i = 0; i < 6; i++) px(x - 9 + i * 2, y + 15, "#555");
+    rect(x + 6, y + 14, 4, 3, "#333");
+    // mug
+    rect(x + 12, y + 9, 4, 4, "#fff6ee");
+    rect(x + 12, y + 8, 4, 1, "#8b4513");
+    px(x + 16, y + 10, "#ddd");
+  }
+
+  function drawChair(x, y) {
+    rect(x - 6, y + 16, 13, 3, "#3d4a5c");
+    rect(x - 5, y + 14, 11, 3, "#6a7d96");
+    rect(x - 1, y + 19, 3, 4, "#2a3344");
+    rect(x - 5, y + 22, 11, 1, "#2a3344");
+    rect(x - 6, y + 6, 3, 10, "#516278");
+  }
+
+  function drawBed(x, y, quilt) {
+    // Cozy wooden bed — larger, unmistakable
+    rect(x, y + 4, 52, 22, "#5c3a21"); // outer frame
+    rect(x + 1, y + 5, 50, 3, "#a0673b"); // rail highlight
+    rect(x + 2, y + 8, 48, 15, "#f3e6d0"); // mattress
+    // Plump pillow with folds
+    rect(x + 3, y + 7, 14, 10, "#ffffff");
+    rect(x + 4, y + 8, 12, 8, "#eef3ff");
+    rect(x + 5, y + 9, 10, 2, "#dde6f7");
+    px(x + 6, y + 12, "#cfd9ef");
+    // Colorful quilt with patch pattern
+    rect(x + 16, y + 9, 32, 14, quilt);
+    for (let i = 0; i < 5; i++) hline(x + 17, y + 11 + i * 2, 30, "rgba(255,255,255,0.25)");
+    for (let i = 0; i < 4; i++) vline(x + 20 + i * 7, y + 10, 12, "rgba(0,0,0,0.08)");
+    // Headboard & footboard posts
+    rect(x, y, 5, 26, "#4a2e18");
+    rect(x + 47, y + 2, 5, 24, "#4a2e18");
+    rect(x + 1, y + 1, 3, 2, "#c4a06a");
+    rect(x + 2, y + 26, 48, 3, "rgba(0,0,0,0.22)");
+  }
+
+  function drawLoungeFurniture(now) {
+    // Bookshelf
+    rect(REST.x + 10, REST.y + 20, 24, 40, "#5c4033");
+    rect(REST.x + 11, REST.y + 21, 22, 38, "#3a281c");
+    const books = ["#e76f51", "#2a9d8f", "#e9c46a", "#264653", "#f4a261", "#9b5de5", "#4ea8de"];
+    for (let row = 0; row < 4; row++) {
+      for (let b = 0; b < 5; b++) {
+        rect(REST.x + 12 + b * 4, REST.y + 23 + row * 9, 3, 7, books[(row * 3 + b) % books.length]);
+      }
+    }
+    // Sofa
+    rect(REST.x + 44, REST.y + 56, 58, 18, "#8b4557");
+    rect(REST.x + 46, REST.y + 52, 54, 10, "#b86b7c");
+    rect(REST.x + 44, REST.y + 52, 7, 18, "#6e3342");
+    rect(REST.x + 95, REST.y + 52, 7, 18, "#6e3342");
+    rect(REST.x + 52, REST.y + 50, 16, 6, "#d0909c");
+    rect(REST.x + 72, REST.y + 50, 16, 6, "#d0909c");
+    // Coffee table
+    rect(REST.x + 56, REST.y + 82, 30, 5, "#b8895a");
+    rect(REST.x + 58, REST.y + 87, 3, 7, "#6b4226");
+    rect(REST.x + 81, REST.y + 87, 3, 7, "#6b4226");
+    rect(REST.x + 68, REST.y + 80, 4, 2, "#7a4e2d");
+    px(REST.x + 68, REST.y + 78, "#3ecf8e"); px(REST.x + 70, REST.y + 77, "#52b788");
+    // Coffee bar
+    rect(REST.x + 128, REST.y + 48, 42, 20, "#4a3728");
+    rect(REST.x + 130, REST.y + 46, 38, 4, "#6b4e31");
+    rect(REST.x + 136, REST.y + 34, 18, 14, "#222");
+    rect(REST.x + 140, REST.y + 30, 10, 5, "#444");
+    rect(REST.x + 143, REST.y + 26, 4, 4, "#888");
+    rect(REST.x + 158, REST.y + 42, 5, 5, "#fff8f0");
+    rect(REST.x + 164, REST.y + 42, 5, 5, "#f5d0c5");
+    // Lamp
+    rect(REST.x + 116, REST.y + 78, 3, 30, "#555");
+    rect(REST.x + 110, REST.y + 72, 15, 8, "#f0d48a");
+    const g = 0.12 + 0.1 * Math.sin(now / 380);
+    rect(REST.x + 108, REST.y + 80, 19, 16, "rgba(240,212,138," + g + ")");
+    // Plants
+    function plant(px0, py0) {
+      rect(px0, py0 + 10, 6, 5, "#7a4e2d");
+      rect(px0 + 1, py0 + 4, 4, 7, "#2ea86a");
+      px(px0, py0 + 3, "#3ecf8e"); px(px0 + 5, py0 + 2, "#52b788"); px(px0 + 2, py0, "#95d5b2");
+    }
+    plant(REST.x + 14, REST.y + 140);
+    plant(REST.x + 164, REST.y + 140);
+    plant(WORK.x + 168, WORK.y + 22);
+  }
+
+  // ---- Cute chibi character (~18×26) with stepped round head ----
+
+  function blitRoundHead(cx, cy, skin) {
+    // Stepped circle silhouette (wider chibi head)
+    rect(cx - 4, cy - 16, 9, 1, skin);
+    rect(cx - 6, cy - 15, 13, 2, skin);
+    rect(cx - 7, cy - 13, 15, 8, skin);
+    rect(cx - 6, cy - 5, 13, 2, skin);
+    rect(cx - 4, cy - 3, 9, 1, skin);
+  }
+
+  function drawHair(cx, cy, look) {
+    const c = look.hair;
+    // Soft dome over round head
+    rect(cx - 4, cy - 18, 9, 2, c);
+    rect(cx - 6, cy - 16, 13, 3, c);
+    rect(cx - 7, cy - 14, 15, 3, c);
+    if (look.style === 0) { // short
+      rect(cx - 7, cy - 11, 2, 5, c); rect(cx + 6, cy - 11, 2, 5, c);
+    } else if (look.style === 1) { // bob
+      rect(cx - 7, cy - 11, 2, 8, c); rect(cx + 6, cy - 11, 2, 8, c);
+      hline(cx - 5, cy - 3, 11, c);
+    } else if (look.style === 2) { // ponytail
+      rect(cx - 7, cy - 11, 2, 3, c); rect(cx + 6, cy - 11, 2, 3, c);
+      rect(cx + 7, cy - 15, 4, 3, c); rect(cx + 9, cy - 12, 3, 8, c);
+      px(cx + 10, cy - 4, c);
+    } else if (look.style === 3) { // messy tufts
+      px(cx - 5, cy - 19, c); px(cx - 2, cy - 20, c); px(cx + 1, cy - 19, c); px(cx + 4, cy - 20, c); px(cx + 6, cy - 18, c);
+      rect(cx - 7, cy - 11, 2, 5, c); rect(cx + 6, cy - 11, 2, 6, c);
+    } else { // fringe
+      rect(cx - 5, cy - 13, 11, 3, c);
+      rect(cx - 7, cy - 11, 2, 4, c); rect(cx + 6, cy - 11, 2, 4, c);
+    }
+  }
+
+  function drawFace(cx, cy, look, now, mode) {
+    blitRoundHead(cx, cy, look.skin);
+    // Rosy cheeks (2×2)
+    rect(cx - 5, cy - 7, 2, 2, "#f7a8a0");
+    rect(cx + 4, cy - 7, 2, 2, "#f7a8a0");
+    const blink = (Math.floor(now / 2400) % 11) === 0;
+    if (mode === "sleep" || blink) {
+      hline(cx - 4, cy - 9, 3, "#333");
+      hline(cx + 2, cy - 9, 3, "#333");
+    } else if (mode === "happy") {
+      px(cx - 4, cy - 9, "#222"); px(cx - 3, cy - 8, "#222"); px(cx - 2, cy - 9, "#222");
+      px(cx + 2, cy - 9, "#222"); px(cx + 3, cy - 8, "#222"); px(cx + 4, cy - 9, "#222");
+    } else {
+      rect(cx - 4, cy - 10, 3, 3, "#1a1a1a");
+      rect(cx + 2, cy - 10, 3, 3, "#1a1a1a");
+      px(cx - 4, cy - 10, "#fff"); px(cx + 2, cy - 10, "#fff");
+      px(cx - 3, cy - 9, "#5b8def"); px(cx + 3, cy - 9, "#5b8def"); // iris tint
+    }
+    if (mode !== "sleep") {
+      px(cx - 1, cy - 5, "#c47a6a"); px(cx, cy - 4, "#c47a6a"); px(cx + 1, cy - 5, "#c47a6a");
+    }
+    if (look.accessory === 1 || look.accessory === 3) {
+      rect(cx - 5, cy - 10, 4, 3, "rgba(30,30,30,0.55)");
+      rect(cx + 2, cy - 10, 4, 3, "rgba(30,30,30,0.55)");
+      hline(cx - 1, cy - 9, 3, "#222");
+      hline(cx - 5, cy - 10, 4, "#222"); hline(cx + 2, cy - 10, 4, "#222");
+    }
+    if (look.accessory === 2 || look.accessory === 3) {
+      rect(cx - 9, cy - 14, 3, 7, "#1a1a1a");
+      rect(cx + 7, cy - 14, 3, 7, "#1a1a1a");
+      hline(cx - 6, cy - 17, 13, "#1a1a1a");
+      rect(cx - 9, cy - 12, 3, 4, "#555");
+      rect(cx + 7, cy - 12, 3, 4, "#555");
+    }
+  }
+
+  function drawSeated(cx, cy, look, now, typing, handUp) {
+    drawChair(cx, cy + 2);
+    drawHair(cx, cy, look);
+    drawFace(cx, cy, look, now, handUp ? "happy" : "open");
+    // Soft sweater torso with rounded shoulders
+    rect(cx - 6, cy - 2, 13, 10, look.top);
+    rect(cx - 7, cy, 2, 6, look.top); rect(cx + 6, cy, 2, 6, look.top);
+    rect(cx - 3, cy - 2, 7, 2, "#ffffff");
+    rect(cx - 2, cy + 4, 5, 3, "rgba(0,0,0,0.10)");
+    // Legs + shoes
+    rect(cx - 5, cy + 8, 5, 6, look.bottom);
+    rect(cx + 1, cy + 8, 5, 6, look.bottom);
+    rect(cx - 5, cy + 13, 5, 2, look.shoes);
+    rect(cx + 1, cy + 13, 5, 2, look.shoes);
+    if (handUp) {
+      rect(cx + 7, cy - 8, 3, 9, look.skin);
+      rect(cx + 6, cy - 10, 5, 3, look.skin);
+    } else if (typing) {
+      const t = Math.floor(now / 140) % 2;
+      rect(cx - 8, cy + 6 + t, 3, 3, look.skin);
+      rect(cx + 6, cy + 6 + (1 - t), 3, 3, look.skin);
+    } else {
+      rect(cx - 8, cy + 2, 3, 6, look.skin);
+      rect(cx + 6, cy + 2, 3, 6, look.skin);
+    }
+  }
+
+  function drawStanding(cx, cy, look, now, walk, withMug) {
+    const bob = walk ? (walk % 2) : 0;
+    drawHair(cx, cy - bob, look);
+    drawFace(cx, cy - bob, look, now, withMug ? "happy" : "open");
+    rect(cx - 6, cy - 2 - bob, 13, 10, look.top);
+    rect(cx - 7, cy - bob, 2, 6, look.top); rect(cx + 6, cy - bob, 2, 6, look.top);
+    rect(cx - 3, cy - 2 - bob, 7, 2, "#ffffff");
+    rect(cx - 8, cy + 1 - bob, 3, 6, look.skin);
+    if (withMug) {
+      rect(cx + 6, cy + 1 - bob, 3, 5, look.skin);
+      drawMug(cx + 9, cy + 1 - bob, now);
+    } else {
+      rect(cx + 6, cy + 1 - bob, 3, 6, look.skin);
+    }
+    const lf = walk ? (walk % 2) : 0;
+    const rf = walk ? 1 - (walk % 2) : 0;
+    rect(cx - 5, cy + 8, 5, 7 + lf, look.bottom);
+    rect(cx + 1, cy + 8, 5, 7 + rf, look.bottom);
+    rect(cx - 5, cy + 14 + lf, 5, 2, look.shoes);
+    rect(cx + 1, cy + 14 + rf, 5, 2, look.shoes);
+  }
+
+  function drawSleeping(cx, cy, look, now) {
+    // Clearly side-lying: horizontal oval head on pillow, body tucked under quilt
+    // Head (horizontal oval)
+    rect(cx, cy, 12, 8, look.skin);
+    rect(cx + 1, cy - 1, 10, 1, look.skin);
+    rect(cx + 1, cy + 8, 10, 1, look.skin);
+    // Hair bunched on left/top of pillow
+    rect(cx - 2, cy - 2, 8, 4, look.hair);
+    rect(cx - 3, cy + 1, 3, 6, look.hair);
+    rect(cx + 1, cy - 3, 6, 2, look.hair);
+    // Closed eyes as two dashes, cheek
+    hline(cx + 4, cy + 3, 3, "#333");
+    hline(cx + 8, cy + 3, 3, "#333");
+    rect(cx + 9, cy + 5, 2, 2, "#f7a8a0");
+    // Tiny smile
+    px(cx + 7, cy + 6, "#c47a6a");
+    // Shoulder peeking from under quilt (to the right of head)
+    rect(cx + 12, cy + 1, 10, 7, look.top);
+    rect(cx + 20, cy + 3, 3, 3, look.skin);
+    drawZzz(cx + 24, cy - 10, now);
+  }
+
+  function drawSofaSit(cx, cy, look, now) {
+    drawHair(cx, cy, look);
+    drawFace(cx, cy, look, now, "happy");
+    rect(cx - 6, cy - 2, 13, 9, look.top);
+    rect(cx - 3, cy - 2, 7, 2, "#ffffff");
+    rect(cx - 8, cy + 2, 3, 5, look.skin);
+    rect(cx + 6, cy + 2, 3, 5, look.skin);
+    rect(cx - 6, cy + 7, 6, 5, look.bottom);
+    rect(cx + 1, cy + 7, 6, 5, look.bottom);
+  }
+
+  function drawMug(x, y, now) {
+    rect(x, y, 5, 5, "#fff8f0");
+    rect(x, y - 1, 5, 1, "#8b4513");
+    px(x + 5, y + 1, "#ddd"); px(x + 5, y + 2, "#ddd");
+    const s = Math.floor(now / 280) % 3;
+    px(x + 1, y - 3 - s, "#ccc");
+    px(x + 3, y - 4 - ((s + 1) % 3), "#bbb");
+  }
+
+  function drawZzz(x, y, now) {
+    const p = Math.floor(now / 400) % 4;
+    ctx.fillStyle = "#e8eef8";
+    ctx.font = "6px sans-serif";
+    if (p >= 0) ctx.fillText("z", x, y);
+    if (p >= 1) ctx.fillText("z", x + 6, y - 4);
+    if (p >= 2) ctx.fillText("Z", x + 12, y - 8);
+  }
+
+  function drawQuestionBubble(x, y, now) {
+    // Always above head, offset left so it clears neighbor labels below
+    const bx = x - 14, by = y - 28;
+    const pulse = 0.55 + 0.45 * Math.sin(now / 250);
+    rect(bx, by, 13, 11, "rgba(240,180,41," + (0.5 + pulse * 0.45) + ")");
+    rect(bx + 1, by + 1, 11, 9, "#ffe9a8");
+    px(bx + 5, by + 11, "#ffe9a8");
+    px(bx + 6, by + 12, "#ffe9a8");
+    ctx.fillStyle = "#5a3a00";
+    ctx.font = "bold 8px sans-serif";
+    ctx.fillText("?", bx + 4, by + 9);
+  }
+
+  function drawLabel(x, y, bot) {
+    const line1 = (bot.code || "") + " " + shortName(bot.name || "");
+    const proj = truncate(bot.project || "", 11);
+    ctx.font = "6px sans-serif";
+    const w1 = Math.min(58, ctx.measureText(line1).width + 4);
+    const w2 = proj ? Math.min(58, ctx.measureText(proj).width + 4) : 0;
+    const tw = Math.max(w1, w2 || 0);
+    const lx = Math.max(2, Math.min(W - tw - 2, Math.round(x - tw / 2)));
+    const h = proj ? 14 : 9;
+    rect(lx, y, tw, h, "rgba(10,14,22,0.84)");
+    ctx.fillStyle = "#eef3fb";
+    ctx.fillText(truncate(line1, 10), lx + 2, y + 7);
+    if (proj) { ctx.fillStyle = "#b7c7d9"; ctx.fillText(proj, lx + 2, y + 13); }
+  }
+
+  function shortName(name) {
+    const s = String(name);
+    return s.length <= 7 ? s : s.slice(0, 6) + "…";
+  }
+  function truncate(s, n) {
+    s = String(s || "");
+    return s.length <= n ? s : s.slice(0, n - 1) + "…";
+  }
+
+  // ---- Layout ----
+
+  function deskSlot(i, n) {
+    // Single row when <=3 for generous spacing
+    if (n <= 3) {
+      const gap = WORK.w / (n + 1);
+      return { x: WORK.x + gap * (i + 1), y: WORK.y + 78, kind: "desk" };
+    }
+    const cols = 3;
+    const col = i % cols, row = (i / cols) | 0;
+    return { x: WORK.x + (WORK.w / (cols + 1)) * (col + 1), y: WORK.y + 58 + row * 58, kind: "desk" };
+  }
+
+  function restSlot(bot, sleepers, coffeeBots, sofaBots) {
+    const si = sleepers.indexOf(bot);
+    if (si >= 0) return { x: REST.x + 42 + si * 78, y: REST.y + 138, kind: "bed" };
+    const ci = coffeeBots.indexOf(bot);
+    if (ci >= 0) return { x: REST.x + 150, y: REST.y + 64, kind: "coffee" };
+    const sofai = Math.max(0, sofaBots.indexOf(bot));
+    return { x: REST.x + 60 + sofai * 30, y: REST.y + 62, kind: "sofa" };
+  }
+
+  function ensureActor(bot, target) {
+    let a = actors.get(bot.code);
+    if (!a) {
+      a = { code: bot.code, x: target.x, y: target.y, tx: target.x, ty: target.y, waypoints: [], walking: false, frame: 0, bob: Math.random() * 6, kind: target.kind };
+      actors.set(bot.code, a);
+    }
+    const far = Math.hypot(target.x - a.tx, target.y - a.ty) > 10;
+    if (far) {
+      a.waypoints = [{ x: DOOR.x + DOOR.w / 2, y: DOOR.y + DOOR.h / 2 }, target];
+      a.tx = a.waypoints[0].x; a.ty = a.waypoints[0].y;
+    } else {
+      a.tx = target.x; a.ty = target.y;
+    }
+    a.kind = target.kind;
+    a.targetFinal = target;
+    a.walking = Math.hypot(a.tx - a.x, a.ty - a.y) > 0.8;
+    return a;
+  }
+
+  function updateActors(dt) {
+    for (const a of actors.values()) {
+      const dx = a.tx - a.x, dy = a.ty - a.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 0.7) {
+        a.x = a.tx; a.y = a.ty;
+        if (a.waypoints && a.waypoints.length) {
+          a.waypoints.shift();
+          if (a.waypoints.length) {
+            a.tx = a.waypoints[0].x; a.ty = a.waypoints[0].y; a.walking = true;
+          } else if (a.targetFinal) {
+            a.tx = a.targetFinal.x; a.ty = a.targetFinal.y;
+            a.walking = Math.hypot(a.tx - a.x, a.ty - a.y) > 0.8;
+          } else a.walking = false;
+        } else a.walking = false;
+      } else {
+        const step = Math.min(dist, 34 * dt);
+        a.x += (dx / dist) * step; a.y += (dy / dist) * step;
+        a.walking = true; a.frame += dt * 9;
+      }
+      a.bob += dt * 2.4;
+    }
+  }
+
+  function partitionRest(restBots) {
+    const sleepers = [], coffeeBots = [], sofaBots = [];
+    const preferredSleep = restBots.filter(b => lookFor(b).preferSleep);
+    const preferredWake = restBots.filter(b => !lookFor(b).preferSleep);
+    // Guarantee 1 sleeper + 1 coffee when >=2 idle
+    if (restBots.length === 0) return { sleepers, coffeeBots, sofaBots };
+    if (restBots.length === 1) {
+      if (lookFor(restBots[0]).preferSleep) sleepers.push(restBots[0]);
+      else coffeeBots.push(restBots[0]);
+      return { sleepers, coffeeBots, sofaBots };
+    }
+    const sleeper = preferredSleep[0] || preferredWake[0];
+    sleepers.push(sleeper);
+    const remaining = restBots.filter(b => b !== sleeper);
+    const coffee = remaining[0];
+    coffeeBots.push(coffee);
+    remaining.slice(1).forEach(b => sofaBots.push(b));
+    return { sleepers, coffeeBots, sofaBots };
+  }
+
+  function layoutActors() {
+    const workBots = bots.filter(b => b.effective_state === "active" || b.effective_state === "waiting_input");
+    const restBots = bots.filter(b => b.effective_state === "idle");
+    const parts = partitionRest(restBots);
+    const seen = new Set();
+    workBots.forEach((b, i) => { ensureActor(b, deskSlot(i, workBots.length)); seen.add(b.code); });
+    restBots.forEach((b) => { ensureActor(b, restSlot(b, parts.sleepers, parts.coffeeBots, parts.sofaBots)); seen.add(b.code); });
+    for (const code of [...actors.keys()]) if (!seen.has(code)) actors.delete(code);
+    document.getElementById("workPill").textContent = "工位 " + workBots.length;
+    document.getElementById("restPill").textContent = "休息 " + restBots.length;
+    return { workBots, restBots, ...parts };
+  }
+
+  function drawCharacter(a, bot, now) {
+    const look = lookFor(bot);
+    const st = bot.effective_state || "idle";
+    const x = Math.round(a.x), y = Math.round(a.y);
+
+    if (!(st === "idle" && a.kind === "bed" && !a.walking)) {
+      rect(x - 6, y + 15, 13, 3, "rgba(0,0,0,0.22)");
+    }
+
+    if (a.walking) {
+      drawStanding(x, y, look, now, Math.floor(a.frame) % 2, false);
+      drawLabel(x, y + 22, bot);
+      return;
+    }
+
+    if (st === "active" || st === "waiting_input") {
+      drawSeated(x, y, look, now, st === "active", st === "waiting_input");
+      if (st === "waiting_input") drawQuestionBubble(x, y, now);
+      drawLabel(x, y + 24, bot);
+      const active = (bot.active_tasks || []).find(t => t.status === "running" || t.status === "waiting_input");
+      if (active) rect(x + 8, y - 14, 3, 3, active.status === "waiting_input" ? "#f0b429" : "#3ecf8e");
+      return;
+    }
+
+    if (a.kind === "bed") {
+      drawSleeping(x - 4, y - 2, look, now);
+      // Place label clearly to the right of the bed (not on the quilt)
+      drawLabel(x + 42, y + 4, bot);
+      return;
+    }
+    if (a.kind === "sofa") {
+      drawSofaSit(x, y, look, now);
+      drawLabel(x, y + 22, bot);
+      return;
+    }
+    // coffee
+    drawStanding(x, y, look, now, 0, true);
+    drawLabel(x, y + 22, bot);
+  }
+
+  function hitTest(mx, my) {
+    for (let i = bots.length - 1; i >= 0; i--) {
+      const bot = bots[i];
+      const a = actors.get(bot.code);
+      if (!a) continue;
+      const padX = a.kind === "bed" ? 22 : 14;
+      if (mx >= a.x - padX && mx <= a.x + padX + 6 && my >= a.y - 22 && my <= a.y + 30) return bot;
+    }
+    return null;
+  }
+
+  function render(now) {
+    const dt = Math.min(0.05, (now - (render._last || now)) / 1000);
+    render._last = now;
+    updateActors(dt);
+    const layout = layoutActors();
+
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    rect(0, 0, W, H, "#1e2638");
+    drawRoomShell(now);
+    drawFloors();
+    drawLoungeFurniture(now);
+    drawZoneLabels(layout.workBots.length, layout.restBots.length);
+
+    layout.sleepers.forEach((b) => {
+      const slot = restSlot(b, layout.sleepers, layout.coffeeBots, layout.sofaBots);
+      drawBed(slot.x - 18, slot.y - 6, lookFor(b).quilt);
+    });
+    layout.workBots.forEach((b, i) => {
+      const slot = deskSlot(i, layout.workBots.length);
+      drawDesk(slot.x, slot.y, b.effective_state === "active", now);
+    });
+
+    bots.slice().sort((a, b) => ((actors.get(a.code) || {}).y || 0) - ((actors.get(b.code) || {}).y || 0))
+      .forEach((bot) => { const a = actors.get(bot.code); if (a) drawCharacter(a, bot, now); });
+
+    emptyHint.style.display = bots.length ? "none" : "flex";
+  }
+
+  function openDrawer(bot) {
+    selected = bot;
+    drawer.classList.add("open");
+    drawer.setAttribute("aria-hidden", "false");
+    dTitle.textContent = (bot.code || "") + " · " + (bot.name || "");
+    dSub.textContent = bot.effective_state || bot.status || "";
+    const bp = bot.bridge_project_ref, bt = bot.bridge_task_ref;
+    const tasks = bot.active_tasks || [], latest = bot.latest_task, counts = bot.task_counts || {};
+    dBody.innerHTML =
+      row("状态", badge(bot.status) + " → " + badge(bot.effective_state)) +
+      row("项目", esc(bot.project || "—")) +
+      row("仓库", esc(bot.repo || "—")) +
+      row("Bridge 项目", bp ? esc(bp.project_id + " · " + bp.title + " (" + bp.status + ")") : esc(bot.bridge_project || "—")) +
+      row("Bridge 任务", bt ? esc(bt.task_id + " · " + bt.title + " (" + bt.status + ")") : esc(bot.bridge_task || "—")) +
+      row("飞书", bot.feishu_url ? '<a href="' + escAttr(bot.feishu_url) + '" target="_blank" rel="noopener">' + esc(bot.feishu_url) + "</a>" : "—") +
+      row("Agent ID", esc(bot.agent_id || "—")) +
+      row("任务计数", esc(Object.keys(counts).map(k => k + "=" + counts[k]).join(", ") || "无")) +
+      row("进行中", tasks.length ? "<ul>" + tasks.map(t => "<li>" + esc(t.task_id) + " · " + esc(t.status) + (t.purpose ? " · " + esc(t.purpose) : "") + "</li>").join("") + "</ul>" : "无") +
+      row("最近任务", latest ? esc(latest.task_id + " · " + latest.status) : "—");
+  }
+  function row(label, html) { return '<div class="row"><div class="label">' + esc(label) + '</div><div class="value">' + html + "</div></div>"; }
+  function badge(st) { return '<span class="badge ' + escAttr(st || "") + '">' + esc(st || "—") + "</span>"; }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function escAttr(s) { return esc(s).replace(/"/g, "&quot;"); }
+  function closeDrawer() { selected = null; drawer.classList.remove("open"); drawer.setAttribute("aria-hidden", "true"); }
+  document.getElementById("dClose").addEventListener("click", closeDrawer);
+
+  function canvasToWorld(ev) {
+    const r = canvas.getBoundingClientRect();
+    return { x: ((ev.clientX - r.left) * (canvas.width / r.width)) / SCALE, y: ((ev.clientY - r.top) * (canvas.height / r.height)) / SCALE };
+  }
+  canvas.addEventListener("mousemove", (ev) => {
+    const p = canvasToWorld(ev); const bot = hitTest(p.x, p.y);
+    canvas.style.cursor = bot ? "pointer" : "crosshair";
+    if (bot) {
+      tooltip.style.display = "block";
+      tooltip.style.left = (ev.clientX - canvas.getBoundingClientRect().left + 14) + "px";
+      tooltip.style.top = (ev.clientY - canvas.getBoundingClientRect().top + 14) + "px";
+      tooltip.textContent = (bot.code || "") + " " + (bot.name || "") + "\n" + (bot.project || "") + "\n" + (bot.effective_state || "");
+    } else tooltip.style.display = "none";
+  });
+  canvas.addEventListener("mouseleave", () => { tooltip.style.display = "none"; });
+  canvas.addEventListener("click", (ev) => { const p = canvasToWorld(ev); const bot = hitTest(p.x, p.y); if (bot) openDrawer(bot); else closeDrawer(); });
+
+  async function fetchRoster() {
+    try {
+      const data = await (await fetch("/roster", { cache: "no-store" })).json();
+      bots = (data.bots || []).filter(b => b.effective_state !== "archived");
+      layoutActors();
+      if (selected) { const fresh = bots.find(b => b.code === selected.code); if (fresh) openDrawer(fresh); }
+      const pill = document.getElementById("healthPill");
+      pill.textContent = "在线 · " + bots.length + " bots"; pill.className = "pill ok";
+      const warn = document.getElementById("warnPill");
+      if (data.warning || data.error) { warn.style.display = ""; warn.textContent = data.warning || data.error; warn.className = "pill warn"; }
+      else warn.style.display = "none";
+    } catch (err) {
+      const pill = document.getElementById("healthPill");
+      pill.textContent = "离线: " + err; pill.className = "pill warn";
+    }
+  }
+  function connectSSE() {
+    try { const es = new EventSource("/events"); es.addEventListener("snapshot", () => fetchRoster()); } catch (_) {}
+  }
+  function loop(now) { render(now); requestAnimationFrame(loop); }
+
+  fetchRoster(); connectSSE(); setInterval(fetchRoster, 2500); requestAnimationFrame(loop);
+})();
+  </script>
+</body>
+</html>

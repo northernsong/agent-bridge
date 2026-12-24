@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%231d6fd8'/></svg>" />
+  <title>agent-bridge 看板</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f7fb;
+      --panel: #ffffff;
+      --panel-2: #eef3f8;
+      --line: #d5dee8;
+      --text: #1b2836;
+      --muted: #5b6b7c;
+      --accent: #1d6fd8;
+      --ok: #0f8a56;
+      --warn: #9a6b00;
+      --bad: #c53b45;
+      --stop: #7a4bb3;
+      --header: #ffffff;
+      --btn: #eef3f8;
+      --btn-hover: #e2ebf4;
+      --btn-active: #d5e2ef;
+      --input: #ffffff;
+      --log-bg: #f7f9fc;
+      --log-text: #1b2836;
+      --row-hover: #eaf2fb;
+      --card: #f8fbfe;
+      --primary: #1d6fd8;
+      --primary-border: #185cb4;
+      --primary-text: #ffffff;
+      --danger: #c53b45;
+      --danger-border: #a8323b;
+      --danger-text: #ffffff;
+      --ok-btn: #0f8a56;
+      --ok-btn-border: #0c7046;
+      --ok-btn-text: #ffffff;
+      --copied-bg: #d9f5e7;
+      --copied-border: #0f8a56;
+      --copied-text: #0b6b43;
+      --shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+      --ripple: rgba(29, 111, 216, 0.18);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1419;
+        --panel: #1a222c;
+        --panel-2: #222c38;
+        --line: #314050;
+        --text: #e8eef4;
+        --muted: #93a4b5;
+        --accent: #4ea1ff;
+        --ok: #3ecf8e;
+        --warn: #f0b429;
+        --bad: #f07178;
+        --stop: #c792ea;
+        --header: #121920;
+        --btn: #243140;
+        --btn-hover: #2c3c4e;
+        --btn-active: #33485c;
+        --input: #10171e;
+        --log-bg: #0c1116;
+        --log-text: #d5e4f2;
+        --row-hover: #203040;
+        --card: #17202a;
+        --primary: #1f4f86;
+        --primary-border: #2d6cb0;
+        --primary-text: #e8eef4;
+        --danger: #6b2a32;
+        --danger-border: #8d3a44;
+        --danger-text: #e8eef4;
+        --ok-btn: #1d5a40;
+        --ok-btn-border: #2d7a58;
+        --ok-btn-text: #e8eef4;
+        --copied-bg: #1d5a40;
+        --copied-border: #3ecf8e;
+        --copied-text: #d9f5e7;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+        --ripple: rgba(78, 161, 255, 0.22);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { color-scheme: light dark; }
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", "Noto Sans SC", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--line);
+      background: var(--header);
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      box-shadow: var(--shadow);
+    }
+    h1 { font-size: 18px; margin: 0; letter-spacing: 0.02em; }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .health { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .pill {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+    .pill.ok { color: var(--ok); }
+    .pill.bad { color: var(--bad); }
+    main { padding: 18px 22px 40px; display: grid; gap: 16px; }
+    .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow);
+    }
+    .kpi .n { font-size: 26px; font-weight: 650; }
+    .kpi .l { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.9fr); gap: 16px; }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    section h2 {
+      margin: 0;
+      padding: 12px 14px;
+      font-size: 14px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel-2);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 550; }
+    tr { cursor: pointer; }
+    tr:hover, tr.active { background: var(--row-hover); }
+    .status { font-weight: 650; }
+    .status.running { color: var(--accent); }
+    .status.waiting_input { color: var(--warn); }
+    .status.done { color: var(--ok); }
+    .status.failed, .status.lost { color: var(--bad); }
+    .status.stopped { color: var(--stop); }
+    .status.registered { color: var(--muted); }
+    .cards { display: grid; gap: 10px; padding: 12px; }
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      background: var(--card);
+    }
+    .card .title { font-weight: 650; margin-bottom: 6px; }
+    .muted { color: var(--muted); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .task-id {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    button, .btn {
+      border: 1px solid var(--line);
+      background: var(--btn);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      font: inherit;
+      transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+    }
+    button:hover { background: var(--btn-hover); }
+    button:active { transform: scale(0.97); background: var(--btn-active); }
+    button.primary { background: var(--primary); border-color: var(--primary-border); color: var(--primary-text); }
+    button.danger { background: var(--danger); border-color: var(--danger-border); color: var(--danger-text); }
+    button.ok { background: var(--ok-btn); border-color: var(--ok-btn-border); color: var(--ok-btn-text); }
+    button.copy-btn {
+      position: relative;
+      overflow: hidden;
+      min-width: 4.5em;
+    }
+    button.copy-btn.compact { padding: 3px 8px; font-size: 12px; }
+    button.copy-btn.pop { animation: copy-pop 0.22s ease; }
+    button.copy-btn.copied {
+      background: var(--copied-bg);
+      border-color: var(--copied-border);
+      color: var(--copied-text);
+      box-shadow: 0 0 0 3px var(--ripple);
+    }
+    button.copy-btn .ripple {
+      position: absolute;
+      border-radius: 50%;
+      transform: scale(0);
+      animation: copy-ripple 0.45s ease-out;
+      background: var(--ripple);
+      pointer-events: none;
+    }
+    @keyframes copy-pop {
+      0% { transform: scale(1); }
+      40% { transform: scale(0.94); }
+      100% { transform: scale(1); }
+    }
+    @keyframes copy-ripple {
+      to { transform: scale(2.6); opacity: 0; }
+    }
+    input[type="text"] {
+      flex: 1;
+      min-width: 140px;
+      background: var(--input);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    pre {
+      margin: 0;
+      padding: 12px;
+      height: 320px;
+      overflow: auto;
+      background: var(--log-bg);
+      color: var(--log-text);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 12px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .detail { padding: 12px; display: grid; gap: 8px; }
+    .detail[hidden], [hidden] { display: none !important; }
+    .empty { padding: 18px; color: var(--muted); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    @media (max-width: 980px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .layout { grid-template-columns: 1fr; }
+      header { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>agent-bridge 本地 runner 看板</h1>
+      <div class="sub">关闭本页不会影响 tmux 中的 runner。审批、回复、停止都走同一套 REST。 · <a href="/office" style="color:var(--accent)">像素办公室 /office</a></div>
+    </div>
+    <div class="health">
+      <a class="pill" href="/office" style="text-decoration:none;color:var(--accent)">办公室</a>
+      <span class="pill" id="healthPill">检查中</span>
+      <span class="pill" id="runnerPill">存活 runner: -</span>
+      <span class="pill" id="addrPill">127.0.0.1</span>
+    </div>
+  </header>
+  <main>
+    <div class="kpis">
+      <div class="kpi"><div class="n" id="kpiRunning">0</div><div class="l">running</div></div>
+      <div class="kpi"><div class="n" id="kpiWaiting">0</div><div class="l">waiting_input</div></div>
+      <div class="kpi"><div class="n" id="kpiDone">0</div><div class="l">done</div></div>
+      <div class="kpi"><div class="n" id="kpiStopped">0</div><div class="l">stopped</div></div>
+      <div class="kpi"><div class="n" id="kpiFailed">0</div><div class="l">failed</div></div>
+    </div>
+    <div class="layout">
+      <section>
+        <h2>任务列表</h2>
+        <div style="overflow:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>task_id</th>
+                <th>status</th>
+                <th>owner_bot</th>
+                <th>cli</th>
+                <th>model</th>
+                <th>turn</th>
+                <th>updated</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="taskBody">
+              <tr><td colspan="8" class="empty">暂无任务</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section>
+        <h2>待审批 / 提问</h2>
+        <div class="cards" id="waitingCards"><div class="empty">当前没有 waiting_input 任务</div></div>
+      </section>
+    </div>
+    <section>
+      <h2>任务详情与实时日志</h2>
+      <div class="detail" id="detailEmpty"><div class="muted">选择左侧任务查看日志、停止按钮和接管命令。</div></div>
+      <div class="detail" id="detail" hidden>
+        <div id="detailMeta" class="muted"></div>
+        <div class="row">
+          <button class="danger" id="stopBtn">Stop</button>
+          <button class="copy-btn" id="copyTaskId" data-label="复制 task_id">复制 task_id</button>
+          <button class="copy-btn" id="copyAttach" data-label="复制 tmux attach">复制 tmux attach</button>
+          <button class="copy-btn" id="copyTakeover" data-label="复制 CLI 接管命令">复制 CLI 接管命令</button>
+          <button class="copy-btn" id="copyLog" data-label="复制日志片段">复制日志片段</button>
+        </div>
+        <pre id="logView"></pre>
+      </div>
+    </section>
+  </main>
+  <script>
+    const state = { tasks: [], selected: null, logSource: null, eventSource: null };
+    const copiedUntil = new Map();
+    const copyTimers = new Map();
+
+    function $(id) { return document.getElementById(id); }
+
+    async function api(path, opts) {
+      const res = await fetch(path, opts);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || res.statusText);
+      return data;
+    }
+
+    function copyText(text) {
+      if (!text) return Promise.resolve(false);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).then(() => true).catch(() => fallbackCopy(text));
+      }
+      return Promise.resolve(fallbackCopy(text));
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    }
+
+    function spawnRipple(btn, ev) {
+      const rect = btn.getBoundingClientRect();
+      const ripple = document.createElement("span");
+      const size = Math.max(rect.width, rect.height);
+      ripple.className = "ripple";
+      ripple.style.width = ripple.style.height = size + "px";
+      ripple.style.left = ((ev && ev.clientX ? ev.clientX - rect.left : rect.width / 2) - size / 2) + "px";
+      ripple.style.top = ((ev && ev.clientY ? ev.clientY - rect.top : rect.height / 2) - size / 2) + "px";
+      btn.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 450);
+    }
+
+    function copyButtonHtml(taskId, kind, label, compact) {
+      const key = taskId + ":" + kind;
+      const copied = (copiedUntil.get(key) || 0) > Date.now();
+      const cls = "copy-btn" + (compact ? " compact" : "") + (copied ? " copied" : "");
+      const text = copied ? "✓ 已复制" : label;
+      return `<button class="${cls}" data-copy="${kind}" data-copy-key="${key}" data-label="${label}">${text}</button>`;
+    }
+
+    function restoreCopyButton(key) {
+      copiedUntil.delete(key);
+      document.querySelectorAll('[data-copy-key="' + key + '"]').forEach(el => {
+        el.classList.remove("copied", "pop");
+        el.textContent = el.dataset.label || "";
+      });
+    }
+
+    function bindCopyButton(btn, getText, key) {
+      if (!btn) return;
+      if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+      btn.classList.add("copy-btn");
+      const timerKey = key || btn.id || btn.dataset.copyKey;
+      if (timerKey) btn.dataset.copyKey = timerKey;
+      btn.onclick = async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const text = typeof getText === "function" ? getText() : getText;
+        if (!text) return;
+        btn.classList.remove("pop");
+        void btn.offsetWidth;
+        btn.classList.add("pop");
+        spawnRipple(btn, ev);
+        await copyText(text);
+        btn.classList.add("copied");
+        btn.textContent = "✓ 已复制";
+        if (timerKey) {
+          copiedUntil.set(timerKey, Date.now() + 1500);
+          const prev = copyTimers.get(timerKey);
+          if (prev) clearTimeout(prev);
+          copyTimers.set(timerKey, setTimeout(() => {
+            copyTimers.delete(timerKey);
+            restoreCopyButton(timerKey);
+          }, 1500));
+        }
+      };
+    }
+
+    function renderHealth(health) {
+      const pill = $("healthPill");
+      pill.textContent = health.ok ? "服务健康" : "服务异常";
+      pill.className = "pill " + (health.ok ? "ok" : "bad");
+      $("runnerPill").textContent = "存活 runner: " + (health.runners_alive ?? 0);
+      $("addrPill").textContent = (health.host || "127.0.0.1") + ":" + (health.port || "");
+      const counts = health.counts || {};
+      $("kpiRunning").textContent = counts.running || 0;
+      $("kpiWaiting").textContent = counts.waiting_input || 0;
+      $("kpiDone").textContent = counts.done || 0;
+      $("kpiStopped").textContent = counts.stopped || 0;
+      $("kpiFailed").textContent = (counts.failed || 0) + (counts.lost || 0);
+    }
+
+    function taskById(taskId) {
+      return state.tasks.find(t => t.task_id === taskId);
+    }
+
+    function renderTasks(tasks) {
+      state.tasks = tasks || [];
+      const body = $("taskBody");
+      if (!state.tasks.length) {
+        body.innerHTML = '<tr><td colspan="8" class="empty">暂无任务</td></tr>';
+      } else {
+        body.innerHTML = state.tasks.map(t => `
+          <tr data-id="${t.task_id}" class="${state.selected === t.task_id ? "active" : ""}">
+            <td><div class="task-id"><span>${t.task_id}</span>${copyButtonHtml(t.task_id, "task_id", "复制", true)}</div></td>
+            <td class="status ${t.status}">${t.status}</td>
+            <td>${t.owner_bot || ""}</td>
+            <td>${t.cli || ""}</td>
+            <td>${t.model || ""}</td>
+            <td>${t.turn_no || ""}</td>
+            <td>${t.updated_at || ""}</td>
+            <td>
+              <div class="row">
+                ${copyButtonHtml(t.task_id, "attach", "attach", true)}
+                ${copyButtonHtml(t.task_id, "takeover", "接管", true)}
+              </div>
+            </td>
+          </tr>`).join("");
+        body.querySelectorAll("tr[data-id]").forEach(tr => {
+          tr.onclick = () => selectTask(tr.dataset.id);
+          const task = taskById(tr.dataset.id) || {};
+          tr.querySelectorAll("button[data-copy]").forEach(btn => {
+            bindCopyButton(btn, () => {
+              if (btn.dataset.copy === "attach") return task.attach_cmd || "";
+              if (btn.dataset.copy === "takeover") return task.takeover_cmd || "";
+              return task.task_id || "";
+            }, btn.dataset.copyKey);
+          });
+        });
+      }
+      const waiting = state.tasks.filter(t => t.status === "waiting_input");
+      const cards = $("waitingCards");
+      if (!waiting.length) {
+        cards.innerHTML = '<div class="empty">当前没有 waiting_input 任务</div>';
+      } else {
+        cards.innerHTML = waiting.map(t => {
+          const pending = t.pending_request || {};
+          return `<div class="card" data-wait="${t.task_id}">
+            <div class="title">${t.task_id} · ${t.cli} · ${t.owner_bot || ""}</div>
+            <div class="muted">${pending.method || t.pending_method || ""}</div>
+            <div>${pending.summary || "等待确认"}</div>
+            <div class="row">
+              <button class="ok" data-act="approve">Approve</button>
+              <button class="danger" data-act="deny">Deny</button>
+              <input type="text" placeholder="回答内容" data-answer="${t.task_id}" />
+              <button class="primary" data-act="answer">Answer</button>
+              ${copyButtonHtml(t.task_id, "card_id", "复制 ID", true)}
+              ${copyButtonHtml(t.task_id, "hint", "复制回复提示", true)}
+            </div>
+          </div>`;
+        }).join("");
+        cards.querySelectorAll(".card").forEach(card => {
+          const id = card.dataset.wait;
+          const task = taskById(id) || {};
+          card.querySelectorAll("button[data-act]").forEach(btn => {
+            btn.onclick = async () => {
+              const act = btn.dataset.act;
+              const payload = { action: act };
+              if (act === "answer") {
+                payload.answer = card.querySelector("input").value;
+              }
+              await api("/tasks/" + id + "/reply", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+              });
+              await refresh();
+            };
+          });
+          card.querySelectorAll("button[data-copy]").forEach(btn => {
+            bindCopyButton(btn, () => {
+              if (btn.dataset.copy === "hint") {
+                return `agent-bridge reply ${id} --approve | --deny | --answer <text>`;
+              }
+              return task.task_id || id;
+            }, btn.dataset.copyKey);
+          });
+        });
+      }
+      if (state.selected) {
+        const current = state.tasks.find(t => t.task_id === state.selected);
+        if (current) fillDetail(current);
+      }
+    }
+
+    function fillDetail(task) {
+      $("detailEmpty").hidden = true;
+      $("detail").hidden = false;
+      $("detailMeta").textContent =
+        `${task.task_id} · ${task.status} · ${task.cli} · ${task.model || ""} · session ${task.session_id || "-"}`;
+      bindCopyButton($("copyTaskId"), () => task.task_id || "", "detail:" + task.task_id + ":task_id");
+      bindCopyButton($("copyAttach"), () => task.attach_cmd || "", "detail:" + task.task_id + ":attach");
+      bindCopyButton($("copyTakeover"), () => task.takeover_cmd || "", "detail:" + task.task_id + ":takeover");
+      bindCopyButton($("copyLog"), () => $("logView").textContent || "", "detail:" + task.task_id + ":log");
+      const terminal = ["done", "failed", "stopped", "lost"].includes(task.status);
+      $("stopBtn").disabled = terminal;
+      $("stopBtn").onclick = async () => {
+        if (terminal) return;
+        await api("/tasks/" + task.task_id + "/stop", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        await refresh();
+      };
+    }
+
+    function selectTask(taskId) {
+      state.selected = taskId;
+      const task = state.tasks.find(t => t.task_id === taskId);
+      if (task) fillDetail(task);
+      renderTasks(state.tasks);
+      $("logView").textContent = "";
+      if (state.logSource) state.logSource.close();
+      const src = new EventSource("/tasks/" + taskId + "/logs");
+      state.logSource = src;
+      src.addEventListener("log", ev => {
+        const data = JSON.parse(ev.data);
+        $("logView").textContent += (data.line || "") + "\n";
+        $("logView").scrollTop = $("logView").scrollHeight;
+      });
+    }
+
+    async function refresh() {
+      const health = await api("/health");
+      renderHealth(health);
+      const listing = await api("/tasks");
+      renderTasks(listing.tasks || []);
+    }
+
+    function connectEvents() {
+      if (state.eventSource) state.eventSource.close();
+      const src = new EventSource("/events");
+      state.eventSource = src;
+      src.addEventListener("snapshot", ev => {
+        const data = JSON.parse(ev.data);
+        if (data.health) {
+          $("runnerPill").textContent = "存活 runner: " + (data.health.runners_alive ?? 0);
+          const counts = data.health.counts || {};
+          $("kpiRunning").textContent = counts.running || 0;
+          $("kpiWaiting").textContent = counts.waiting_input || 0;
+          $("kpiDone").textContent = counts.done || 0;
+          $("kpiStopped").textContent = counts.stopped || 0;
+          $("kpiFailed").textContent = (counts.failed || 0) + (counts.lost || 0);
+        }
+        if (data.tasks) renderTasks(data.tasks);
+      });
+      src.onerror = () => {};
+    }
+
+    bindCopyButton($("copyTaskId"), () => state.selected || "", "detail:task_id");
+    bindCopyButton($("copyAttach"), () => "", "detail:attach");
+    bindCopyButton($("copyTakeover"), () => "", "detail:takeover");
+    bindCopyButton($("copyLog"), () => $("logView").textContent || "", "detail:log");
+
+    refresh().catch(err => {
+      $("healthPill").textContent = "无法连接服务";
+      $("healthPill").className = "pill bad";
+      console.error(err);
+    });
+    connectEvents();
+    setInterval(() => refresh().catch(() => {}), 5000);
+  </script>
+</body>
+</html>

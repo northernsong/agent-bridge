@@ -1,0 +1,19 @@
+[Unit]
+Description=agent-bridge local multi-agent bridge
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory={{INSTALL_DIR}}
+ExecStart={{PYTHON}} -m agent_bridge serve
+Restart=on-failure
+RestartSec=2
+Environment=PATH={{PATH}}
+Environment=PYTHONPATH={{INSTALL_DIR}}
+Environment=AGENT_DISPATCH_HOME={{DISPATCH_HOME}}
+Environment=AGENT_BRIDGE_HOME={{INSTALL_DIR}}
+StandardOutput=append:{{LOG}}
+StandardError=append:{{LOG}}
+
+[Install]
+WantedBy=default.target
