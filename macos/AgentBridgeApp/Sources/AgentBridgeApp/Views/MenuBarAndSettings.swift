@@ -33,6 +33,11 @@ struct MenuBarLabel: View {
 
 struct MenuBarPanel: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    /// When hosted inside an `NSPopover`, the parent supplies this so Open Window
+    /// can dismiss the popover and reopen via the AppDelegate-captured action.
+    var onOpenMainWindow: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -89,10 +94,11 @@ struct MenuBarPanel: View {
     }
 
     private func activateMainWindow() {
-        NSApp.activate(ignoringOtherApps: true)
-        if let window = NSApp.windows.first(where: { $0.title.contains("Agent Bridge") }) ?? NSApp.windows.first(where: { $0.canBecomeMain }) {
-            window.makeKeyAndOrderFront(nil)
+        if let onOpenMainWindow {
+            onOpenMainWindow()
+            return
         }
+        MainWindowActivator.activate(openWindow: openWindow)
     }
 }
 
