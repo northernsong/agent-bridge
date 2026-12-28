@@ -3,14 +3,16 @@ import AgentBridgeKit
 
 @main
 struct AgentBridgeApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        WindowGroup("Agent Bridge") {
+        Window("Agent Bridge", id: MainWindowLogic.windowID) {
             MainSplitView()
                 .environmentObject(model)
                 .frame(minWidth: BridgeTheme.windowMinWidth, minHeight: BridgeTheme.windowMinHeight)
                 .background(WindowVisibleFrameFitter())
+                .background(MainWindowBootstrap(appDelegate: appDelegate, model: model))
                 .onAppear {
                     model.start()
                 }
@@ -52,15 +54,27 @@ struct AgentBridgeApp: App {
         Settings {
             SettingsView()
                 .environmentObject(model)
+                .background(MainWindowBootstrap(appDelegate: appDelegate, model: model))
         }
+    }
+}
 
-        MenuBarExtra {
-            MenuBarPanel()
-                .environmentObject(model)
-        } label: {
-            MenuBarLabel()
-                .environmentObject(model)
-        }
-        .menuBarExtraStyle(.window)
+/// Captures `openWindow` from a live SwiftUI scene and wires the AppKit menu bar /
+/// Dock-reopen paths. Registered from both the main window and Settings so reopen
+/// still works after the main window has been closed (and its view tree destroyed).
+private struct MainWindowBootstrap: View {
+    let appDelegate: AppDelegate
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .onAppear {
+                appDelegate.register(model: model) {
+                    openWindow(id: MainWindowLogic.windowID)
+                }
+            }
     }
 }

@@ -349,7 +349,7 @@ struct PulseDot: View {
                     .opacity(pulse ? 0.15 : 0.55)
                     // Keep the repeating pulse on this halo only. `withAnimation`
                     // installs a process-wide transaction that desyncs text and
-                    // capsule layers inside MenuBarExtra(.window) popovers.
+                    // capsule layers inside the menu-bar popover.
                     .animation(
                         .easeInOut(duration: 1.15).repeatForever(autoreverses: true),
                         value: pulse
