@@ -58,7 +58,7 @@ description: >-
 `registered`, `running`, `waiting_input`, `done`, `failed`, `stopped`, `lost`.
 
 ## Pitfalls
-- Default to middle permissions; use bypass only in a separate worktree.
+- Default to middle permissions; `bypass` is allowed with `worktree new` or when reusing an existing worktree (`worktree none`).
 - Never pass Codex `--ephemeral`, or Claude Code `--no-session-persistence` or `--bare`.
 - Grok Build can trigger Claude Code Stop hooks; rely on per-turn deduplication.
 - Do not modify existing hooks, `notify.sh`, or its env.

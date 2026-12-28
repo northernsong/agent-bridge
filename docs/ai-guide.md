@@ -220,7 +220,7 @@ agent-bridge roster path|show|sync
 agent-bridge migrate feishu [--base TOKEN] [--from-dir DIR] [--dry-run]
 ```
 
-Permissions: prefer middle defaults. `bypass` / `never` only inside a dedicated worktree. Never use 6.1-series models.
+Permissions: prefer middle defaults. `bypass` / `never` are allowed with `worktree new` or when reusing an existing worktree (`worktree none`). Never use 6.1-series models.
 
 ---
 
@@ -421,7 +421,7 @@ description: >-
 ## Model routing
 1. If the user named an agent or model, use exactly that.
 2. Otherwise use Codex with `gpt-6.3-astra`. Never use a 6.1 model.
-3. Prefer middle permissions; bypass only inside a dedicated worktree.
+3. Prefer middle permissions; `bypass` is allowed with `worktree new` or `worktree none`.
 
 ## Dispatch
 agent-bridge dispatch --owner-bot {BOT_NAME} --repo {repo} \
